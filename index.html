@@ -17,6 +17,7 @@ button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
 .ml{margin-bottom:10px}.ml.me{text-align:right}.ml div{display:inline-block;background:#e9edf7;border-radius:8px;padding:6px 10px;max-width:85%;text-align:left;white-space:pre-wrap;word-break:break-word}.ml.me div{background:#d7e6ff}
 .njf{display:inline-block;background:#fff3cd;border:1px solid #f0d27a;border-radius:6px;padding:1px 8px;font-size:13px;margin-left:6px;font-weight:600}
 #chips button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
+#sug button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
 #chips .x{margin-left:8px;opacity:.6;padding:0 4px}#chips .x:hover{opacity:1}
 </style></head><body>
 <header><div><h1>Anciens de l'ICS Bégué</h1><div style="font-size:12px;opacity:.85">Annuaire créé par les anciens, pour les anciens</div></div><button class="sec" id="out" style="margin:0" hidden>Déconnexion</button></header>
@@ -73,7 +74,11 @@ else if(a==='ban'&&confirm('Exclure cette personne ? Elle ne pourra plus revenir
 draw()}
 
 function viewChat(){
-shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
+shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div id="sug" style="margin-top:8px"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
+$('#tx').oninput=()=>{const m=$('#tx').value.match(/@([^@\n]{0,30})$/);if(!m||chatWith){$('#sug').innerHTML='';return}
+const q=m[1].toLowerCase();const l=all.filter(x=>x.user_id!==user.id&&(x.prenom+' '+x.nom).toLowerCase().includes(q)).slice(0,6);
+$('#sug').innerHTML=l.map(x=>`<button class="sec" data-m="${x.user_id}">${esc(x.prenom+' '+x.nom)}</button>`).join('')};
+$('#sug').onclick=e=>{const b=e.target.closest('button[data-m]');if(!b)return;const x=all.find(y=>y.user_id===b.dataset.m);if(!x)return;$('#tx').value=$('#tx').value.replace(/@([^@\n]{0,30})$/,'@'+x.prenom+' '+x.nom+' ');$('#sug').innerHTML='';$('#tx').focus()};
 $('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
 $('#chips').onclick=async e=>{const x=e.target.closest('[data-x]');
 if(x){const id=x.dataset.x;const {error}=await sb.from('hidden_chats').upsert({user_id:user.id,other_id:id});if(error)return msg('#m',error.message,0);if(chatWith===id)chatWith=null;return loadChat()}
@@ -81,7 +86,7 @@ const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||nu
 $('#box').onclick=async e=>{const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;await sb.from('messages').delete().eq('id',d.dataset.del);loadChat()};
 loadChat()}
 
-async function loadChat(){if(!inChat||!$('#box'))return;
+async function loadChat(){if(!inChat||!$('#box'))return;if(!all.length)await loadAll();
 const [{data:pm},{data:hid}]=await Promise.all([sb.from('messages').select('sender_id,recipient_id,created_at').not('recipient_id','is',null),sb.from('hidden_chats').select('other_id,hidden_at')]);
 const last={};(pm||[]).forEach(x=>{const o=x.sender_id===user.id?x.recipient_id:x.sender_id;if(!last[o]||x.created_at>last[o])last[o]=x.created_at});
 const hidAt=Object.fromEntries((hid||[]).map(x=>[x.other_id,x.hidden_at]));
@@ -105,12 +110,13 @@ shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\
 <label>Téléphone WhatsApp (format international, ex. +33 6 12 34 56 78)</label><input type="tel" id="tel" value="${esc(m.telephone)}">
 <div class="row"><div><label>Année d'entrée *</label><input type="number" id="ae" value="${esc(m.annee_entree)}"></div><div><label>Année de sortie *</label><input type="number" id="as" value="${esc(m.annee_sortie)}"></div></div>
 <label class="chk"><input type="checkbox" id="vis" ${m.telephone_visible===false?'':'checked'}> Afficher mon numéro aux autres anciens</label>
+<label class="chk"><input type="checkbox" id="ne" ${m.notif_email===false?'':'checked'}> Me prévenir par email quand on m'écrit en privé ou qu'on me mentionne (@) dans le salon</label>
 <label class="chk"><input type="checkbox" id="ok" ${mine?'checked':''}> J'accepte que ces informations soient visibles des anciens inscrits. Mon email sert uniquement à la connexion et reste privé. Je peux modifier ou supprimer ma fiche à tout moment.</label>
 <button id="sv">Enregistrer</button> ${mine?'<button class="del" id="dl">Supprimer ma fiche</button>':''}<div id="m"></div></div>
 <div class="card"><h3 style="margin-top:0">Mot de passe (facultatif)</h3><p class="muted">Pour te connecter sans attendre d'email.</p><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="np" autocomplete="new-password"><button id="sp">Définir le mot de passe</button><div id="m2"></div></div>`);
 $('#sp').onclick=async()=>{const p=$('#np').value;if(p.length<8)return msg('#m2','8 caractères minimum.',0);const {error}=await sb.auth.updateUser({password:p});error?msg('#m2',error.message,0):(msg('#m2','Mot de passe enregistré. Tu peux maintenant te connecter avec.',1),$('#np').value='')};
 $('#sv').onclick=async()=>{const v=id=>$(id).value.trim();
-const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),updated_at:new Date().toISOString()};
+const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,notif_email:$('#ne').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),updated_at:new Date().toISOString()};
 if(!row.nom||!row.prenom||!row.annee_entree||!row.annee_sortie)return msg('#m','Remplis les champs obligatoires (*).',0);
 if(row.annee_sortie<row.annee_entree)return msg('#m',"L'année de sortie doit être après l'année d'entrée.",0);
 if(!$('#ok').checked)return msg('#m','Merci de cocher le consentement.',0);
