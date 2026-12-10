@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Annuaire des anciens – ICS Bégué</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f8;color:#1d2433}
+header{background:#1f3a6e;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}main{max-width:900px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+label{display:block;font-size:13px;margin:10px 0 4px;color:#445}input[type=text],input[type=email],input[type=number],input[type=tel]{width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px}
+button{background:#1f3a6e;color:#fff;border:0;border-radius:6px;padding:10px 16px;font-size:15px;cursor:pointer;margin-top:12px}
+button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.msg{margin-top:10px;font-size:14px}.err{color:#b3261e}.ok{color:#1b7a3a}
+.tabs button{margin:0 6px 12px 0}.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:10px}.chk input{margin-top:3px}
+.p{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.muted{color:#667;font-size:13px}a{color:#1f6fd1}
+.acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.acts button{margin:0;padding:6px 10px;font-size:13px}
+.box{height:340px;overflow-y:auto;background:#f8f9fc;border-radius:8px;padding:10px;margin:10px 0}
+.ml{margin-bottom:10px}.ml.me{text-align:right}.ml div{display:inline-block;background:#e9edf7;border-radius:8px;padding:6px 10px;max-width:85%;text-align:left;white-space:pre-wrap;word-break:break-word}.ml.me div{background:#d7e6ff}
+.njf{display:inline-block;background:#fff3cd;border:1px solid #f0d27a;border-radius:6px;padding:1px 8px;font-size:13px;margin-left:6px;font-weight:600}
+#chips button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
+</style></head><body>
+<header><div><h1>Anciens de l'ICS Bégué</h1><div style="font-size:12px;opacity:.85">Annuaire créé par les anciens, pour les anciens</div></div><button class="sec" id="out" style="margin:0" hidden>Déconnexion</button></header>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://ilsbkuqrazsjdfkqbnro.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlsc2JrdXFyYXpzamRma3FibnJvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NTk5NzQsImV4cCI6MjExMjQzNTk3NH0.J6olTC0Fsz78r2FsV4TR5QwiQXdnM2QQcu0gfUbSQXk');
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let user=null,all=[],names={},favs=new Set(),isAdmin=false,mine=null,chatWith=null,inChat=false,chan=null;
+function msg(id,t,ok){const e=$(id);if(e){e.className='msg '+(ok?'ok':'err');e.textContent=t}}
+
+function viewLogin(){$('#out').hidden=true;app.innerHTML=`<div class="card"><h2>Connexion</h2><p>Saisis ton adresse email : tu recevras un lien de connexion, sans mot de passe.</p><label>Email</label><input type="email" id="em" autocomplete="email"><button id="go">Recevoir le lien</button><div id="m"></div></div>`;
+$('#go').onclick=async()=>{const email=$('#em').value.trim();if(!email)return;const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});error?msg('#m',error.message,0):msg('#m','Lien envoyé ! Vérifie ta boîte mail (et les spams).',1)}}
+
+function viewCode(){$('#out').hidden=false;app.innerHTML=`<div class="card"><h2>Code d'accès</h2><p>Saisis le code commun donné aux anciens de l'ICS Bégué.</p><label>Code</label><input type="text" id="cd" autocomplete="off"><button id="go">Valider</button><div id="m"></div></div>`;
+$('#go').onclick=async()=>{const {data,error}=await sb.rpc('join_with_code',{code:$('#cd').value});if(error)return msg('#m',error.message,0);data?start():msg('#m','Code incorrect.',0)}}
+
+async function loadAll(){const {data}=await sb.from('annuaire').select('*').order('nom');all=data||[];names=Object.fromEntries(all.map(x=>[x.user_id,x.prenom+' '+x.nom]))}
+
+async function start(){
+const {data:ok,error}=await sb.rpc('is_member');if(error)return msg('#m',error.message,0);
+if(!ok)return viewCode();
+const [r,f,a]=await Promise.all([sb.from('alumni').select('*').eq('user_id',user.id).maybeSingle(),sb.from('favorites').select('favorite_id'),sb.rpc('is_admin')]);
+mine=r.data;favs=new Set((f.data||[]).map(x=>x.favorite_id));isAdmin=a.data===true;
+if(!chan)chan=sb.channel('msgs').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>loadChat()).subscribe();
+mine?viewDir(false):viewForm(true)}
+
+function shell(tab,inner){inChat=tab==='c';$('#out').hidden=false;
+const t=(k,l)=>`<button class="${tab==k?'':'sec'}" data-t="${k}">${l}</button>`;
+app.innerHTML=`<div class="tabs">${t('d','Annuaire')}${t('v','⭐ Favoris')}${t('c','Chat')}${t('f','Ma fiche')}</div>`+inner;
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t))}
+function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false)})[k]()}
+
+const card=x=>{const d=(x.telephone||'').replace(/\D/g,'').replace(/^00/,'');const me=x.user_id===user.id;
+return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
+
+async function toggleFav(id){if(favs.has(id)){await sb.from('favorites').delete().eq('user_id',user.id).eq('favorite_id',id);favs.delete(id)}else{await sb.from('favorites').insert({user_id:user.id,favorite_id:id});favs.add(id)}}
+
+async function viewDir(onlyFav){
+shell(onlyFav?'v':'d',`<div class="card"><div class="row"><div><label>Recherche (nom ou prénom)</label><input type="text" id="q"></div><div><label>Nom de jeune fille</label><input type="text" id="j"></div><div><label>Filtrer par</label><select id="f" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="sortie">Année de sortie</option><option value="entree">Année d'entrée</option><option value="presence">Présent à l'école</option></select></div><div><label>de</label><input type="number" id="a" placeholder="ex. 1970"></div><div><label>à</label><input type="number" id="b" placeholder="ex. 1975"></div></div><div class="row"><div><label>Trier par</label><select id="s" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="nom">Nom</option><option value="nom_jeune_fille">Nom de jeune fille</option><option value="annee_sortie">Année de sortie</option></select></div></div><div class="muted" id="n"></div></div><div id="list"></div>`);
+await loadAll();
+const draw=()=>{const q=$('#q').value.toLowerCase().trim(),j=$('#j').value.toLowerCase().trim(),s=$('#s').value,f=$('#f').value,a=+$('#a').value||0,b=+$('#b').value||9999;
+const l=all.filter(x=>(!onlyFav||favs.has(x.user_id))&&(f==='entree'?x.annee_entree>=a&&x.annee_entree<=b:f==='presence'?x.annee_entree<=b&&x.annee_sortie>=a:x.annee_sortie>=a&&x.annee_sortie<=b)&&(!q||[x.nom,x.prenom,x.nom_jeune_fille].join(' ').toLowerCase().includes(q))&&(!j||(x.nom_jeune_fille||'').toLowerCase().includes(j)));
+l.sort((u,v)=>s==='annee_sortie'?u.annee_sortie-v.annee_sortie:s==='nom_jeune_fille'?((u.nom_jeune_fille?0:1)-(v.nom_jeune_fille?0:1))||(u.nom_jeune_fille||'').localeCompare(v.nom_jeune_fille||'','fr'):(u.nom||'').localeCompare(v.nom||'','fr'));
+$('#n').textContent=l.length+(onlyFav?' favori(s)':' ancien(s)');$('#list').innerHTML=l.map(card).join('')};
+['#q','#j','#a','#b'].forEach(s=>$(s).oninput=draw);$('#s').onchange=draw;$('#f').onchange=draw;
+$('#list').onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=b.dataset.id,a=b.dataset.a;
+if(a==='fav'){await toggleFav(id);draw()}
+else if(a==='msg'){chatWith=id;viewChat()}
+else if(a==='ban'&&confirm('Exclure cette personne ? Elle ne pourra plus revenir avec le code.')){const {error}=await sb.rpc('remove_member',{target:id});if(error)return alert(error.message);await loadAll();draw()}};
+draw()}
+
+function viewChat(){
+shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
+$('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
+$('#chips').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||null;loadChat()};
+$('#box').onclick=async e=>{const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;await sb.from('messages').delete().eq('id',d.dataset.del);loadChat()};
+loadChat()}
+
+async function loadChat(){if(!inChat||!$('#box'))return;
+const {data:pm}=await sb.from('messages').select('sender_id,recipient_id').not('recipient_id','is',null);
+const others=new Set((pm||[]).map(x=>x.sender_id===user.id?x.recipient_id:x.sender_id));if(chatWith)others.add(chatWith);
+$('#chips').innerHTML=`<button class="${chatWith?'sec':''}" data-c="">Salon commun</button>`+[...others].map(id=>`<button class="${chatWith===id?'':'sec'}" data-c="${id}">${esc(names[id]||'Ancien')}</button>`).join('');
+let q=sb.from('messages').select('*').order('created_at',{ascending:false}).limit(200);
+q=chatWith?q.or(`and(sender_id.eq.${user.id},recipient_id.eq.${chatWith}),and(sender_id.eq.${chatWith},recipient_id.eq.${user.id})`):q.is('recipient_id',null);
+const {data,error}=await q;if(error)return msg('#m',error.message,0);
+const box=$('#box');if(!box)return;
+box.innerHTML=(data||[]).reverse().map(m=>{const me=m.sender_id===user.id,canDel=me||(isAdmin&&!m.recipient_id);
+return `<div class="ml ${me?'me':''}"><span class="muted">${esc(me?'Moi':names[m.sender_id]||'Ancien')} · ${new Date(m.created_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}${canDel?` <span data-del="${m.id}" style="cursor:pointer">✕</span>`:''}</span><br><div>${esc(m.body)}</div></div>`}).join('')||'<div class="muted">Aucun message pour le moment.</div>';
+box.scrollTop=box.scrollHeight}
+
+async function send(){const t=$('#tx').value.trim();if(!t)return;
+const {error}=await sb.from('messages').insert({recipient_id:chatWith,body:t});if(error)return msg('#m',error.message,0);$('#tx').value='';loadChat()}
+
+function viewForm(first){const m=mine||{};
+shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\'annuaire':'Ma fiche'}</h2>
+<div class="row"><div><label>Nom de famille *</label><input type="text" id="nom" value="${esc(m.nom)}"></div><div><label>Prénom *</label><input type="text" id="pre" value="${esc(m.prenom)}"></div></div>
+<label>Nom de jeune fille (si applicable)</label><input type="text" id="njf" value="${esc(m.nom_jeune_fille)}">
+<label>Téléphone WhatsApp (format international, ex. +33 6 12 34 56 78)</label><input type="tel" id="tel" value="${esc(m.telephone)}">
+<div class="row"><div><label>Année d'entrée *</label><input type="number" id="ae" value="${esc(m.annee_entree)}"></div><div><label>Année de sortie *</label><input type="number" id="as" value="${esc(m.annee_sortie)}"></div></div>
+<label class="chk"><input type="checkbox" id="vis" ${m.telephone_visible===false?'':'checked'}> Afficher mon numéro aux autres anciens</label>
+<label class="chk"><input type="checkbox" id="ok" ${mine?'checked':''}> J'accepte que ces informations soient visibles des anciens inscrits. Mon email sert uniquement à la connexion et reste privé. Je peux modifier ou supprimer ma fiche à tout moment.</label>
+<button id="sv">Enregistrer</button> ${mine?'<button class="del" id="dl">Supprimer ma fiche</button>':''}<div id="m"></div></div>`);
+$('#sv').onclick=async()=>{const v=id=>$(id).value.trim();
+const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),updated_at:new Date().toISOString()};
+if(!row.nom||!row.prenom||!row.annee_entree||!row.annee_sortie)return msg('#m','Remplis les champs obligatoires (*).',0);
+if(row.annee_sortie<row.annee_entree)return msg('#m',"L'année de sortie doit être après l'année d'entrée.",0);
+if(!$('#ok').checked)return msg('#m','Merci de cocher le consentement.',0);
+const {error}=await sb.from('alumni').upsert(row);if(error)return msg('#m',error.message,0);mine=row;viewDir(false)};
+if(mine)$('#dl').onclick=async()=>{if(!$('#dl').dataset.c){$('#dl').dataset.c=1;$('#dl').textContent='Confirmer la suppression';return}
+const {error}=await sb.from('alumni').delete().eq('user_id',user.id);if(error)return msg('#m',error.message,0);mine=null;viewForm(true)}}
+
+$('#out').onclick=async()=>{await sb.auth.signOut()};
+sb.auth.onAuthStateChange((ev,s)=>{user=s?.user||null;if(!user){mine=null;chan=null;sb.removeAllChannels();viewLogin()}else if(ev==='SIGNED_IN'||ev==='INITIAL_SESSION')setTimeout(start,0)});
+</script></body></html>
