@@ -6,7 +6,7 @@
 header{background:#1f3a6e;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
 header h1{font-size:18px;margin:0}main{max-width:900px;margin:0 auto;padding:16px}
 .card{background:#fff;border-radius:10px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
-label{display:block;font-size:13px;margin:10px 0 4px;color:#445}input[type=text],input[type=email],input[type=number],input[type=tel]{width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px}
+label{display:block;font-size:13px;margin:10px 0 4px;color:#445}input[type=text],input[type=email],input[type=password],input[type=number],input[type=tel]{width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px}
 button{background:#1f3a6e;color:#fff;border:0;border-radius:6px;padding:10px 16px;font-size:15px;cursor:pointer;margin-top:12px}
 button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.msg{margin-top:10px;font-size:14px}.err{color:#b3261e}.ok{color:#1b7a3a}
@@ -28,8 +28,10 @@ const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let user=null,all=[],names={},favs=new Set(),isAdmin=false,mine=null,chatWith=null,inChat=false,chan=null;
 function msg(id,t,ok){const e=$(id);if(e){e.className='msg '+(ok?'ok':'err');e.textContent=t}}
 
-function viewLogin(){$('#out').hidden=true;app.innerHTML=`<div class="card"><h2>Connexion</h2><p>Saisis ton adresse email : tu recevras un lien de connexion, sans mot de passe.</p><label>Email</label><input type="email" id="em" autocomplete="email"><button id="go">Recevoir le lien</button><div id="m"></div></div>`;
-$('#go').onclick=async()=>{const email=$('#em').value.trim();if(!email)return;const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});error?msg('#m',error.message,0):msg('#m','Lien envoyé ! Vérifie ta boîte mail (et les spams).',1)}}
+function viewLogin(){$('#out').hidden=true;app.innerHTML=`<div class="card"><h2>Connexion</h2><label>Email</label><input type="email" id="em" autocomplete="email"><label>Mot de passe</label><input type="password" id="pw" autocomplete="current-password"><button id="go">Se connecter</button><div class="muted" style="margin-top:16px">Première visite, ou mot de passe oublié ? Reçois un lien de connexion par email : pas besoin de mot de passe.</div><button class="sec" id="lk">Recevoir un lien par email</button><div id="m"></div></div>`;
+$('#go').onclick=async()=>{const email=$('#em').value.trim(),password=$('#pw').value;if(!email||!password)return msg('#m','Saisis ton email et ton mot de passe.',0);const {error}=await sb.auth.signInWithPassword({email,password});if(error)msg('#m',error.message==='Invalid login credentials'?'Email ou mot de passe incorrect. Pas encore de mot de passe ? Utilise le lien par email.':error.message,0)};
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+$('#lk').onclick=async()=>{const email=$('#em').value.trim();if(!email)return msg('#m','Saisis ton email.',0);const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});error?msg('#m',error.message,0):msg('#m','Lien envoyé ! Vérifie ta boîte mail (et les spams).',1)}}
 
 function viewCode(){$('#out').hidden=false;app.innerHTML=`<div class="card"><h2>Code d'accès</h2><p>Saisis le code commun donné aux anciens de l'ICS Bégué.</p><label>Code</label><input type="text" id="cd" autocomplete="off"><button id="go">Valider</button><div id="m"></div></div>`;
 $('#go').onclick=async()=>{const {data,error}=await sb.rpc('join_with_code',{code:$('#cd').value});if(error)return msg('#m',error.message,0);data?start():msg('#m','Code incorrect.',0)}}
@@ -99,7 +101,9 @@ shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\
 <div class="row"><div><label>Année d'entrée *</label><input type="number" id="ae" value="${esc(m.annee_entree)}"></div><div><label>Année de sortie *</label><input type="number" id="as" value="${esc(m.annee_sortie)}"></div></div>
 <label class="chk"><input type="checkbox" id="vis" ${m.telephone_visible===false?'':'checked'}> Afficher mon numéro aux autres anciens</label>
 <label class="chk"><input type="checkbox" id="ok" ${mine?'checked':''}> J'accepte que ces informations soient visibles des anciens inscrits. Mon email sert uniquement à la connexion et reste privé. Je peux modifier ou supprimer ma fiche à tout moment.</label>
-<button id="sv">Enregistrer</button> ${mine?'<button class="del" id="dl">Supprimer ma fiche</button>':''}<div id="m"></div></div>`);
+<button id="sv">Enregistrer</button> ${mine?'<button class="del" id="dl">Supprimer ma fiche</button>':''}<div id="m"></div></div>
+<div class="card"><h3 style="margin-top:0">Mot de passe (facultatif)</h3><p class="muted">Pour te connecter sans attendre d'email.</p><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="np" autocomplete="new-password"><button id="sp">Définir le mot de passe</button><div id="m2"></div></div>`);
+$('#sp').onclick=async()=>{const p=$('#np').value;if(p.length<8)return msg('#m2','8 caractères minimum.',0);const {error}=await sb.auth.updateUser({password:p});error?msg('#m2',error.message,0):(msg('#m2','Mot de passe enregistré. Tu peux maintenant te connecter avec.',1),$('#np').value='')};
 $('#sv').onclick=async()=>{const v=id=>$(id).value.trim();
 const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),updated_at:new Date().toISOString()};
 if(!row.nom||!row.prenom||!row.annee_entree||!row.annee_sortie)return msg('#m','Remplis les champs obligatoires (*).',0);
