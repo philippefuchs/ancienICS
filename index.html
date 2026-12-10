@@ -17,6 +17,7 @@ button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
 .ml{margin-bottom:10px}.ml.me{text-align:right}.ml div{display:inline-block;background:#e9edf7;border-radius:8px;padding:6px 10px;max-width:85%;text-align:left;white-space:pre-wrap;word-break:break-word}.ml.me div{background:#d7e6ff}
 .njf{display:inline-block;background:#fff3cd;border:1px solid #f0d27a;border-radius:6px;padding:1px 8px;font-size:13px;margin-left:6px;font-weight:600}
 #chips button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
+#chips .x{margin-left:8px;opacity:.6;padding:0 4px}#chips .x:hover{opacity:1}
 </style></head><body>
 <header><div><h1>Anciens de l'ICS Bégué</h1><div style="font-size:12px;opacity:.85">Annuaire créé par les anciens, pour les anciens</div></div><button class="sec" id="out" style="margin:0" hidden>Déconnexion</button></header>
 <main id="app"></main>
@@ -74,14 +75,18 @@ draw()}
 function viewChat(){
 shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
 $('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
-$('#chips').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||null;loadChat()};
+$('#chips').onclick=async e=>{const x=e.target.closest('[data-x]');
+if(x){const id=x.dataset.x;const {error}=await sb.from('hidden_chats').upsert({user_id:user.id,other_id:id});if(error)return msg('#m',error.message,0);if(chatWith===id)chatWith=null;return loadChat()}
+const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||null;loadChat()};
 $('#box').onclick=async e=>{const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;await sb.from('messages').delete().eq('id',d.dataset.del);loadChat()};
 loadChat()}
 
 async function loadChat(){if(!inChat||!$('#box'))return;
-const {data:pm}=await sb.from('messages').select('sender_id,recipient_id').not('recipient_id','is',null);
-const others=new Set((pm||[]).map(x=>x.sender_id===user.id?x.recipient_id:x.sender_id));if(chatWith)others.add(chatWith);
-$('#chips').innerHTML=`<button class="${chatWith?'sec':''}" data-c="">Salon commun</button>`+[...others].map(id=>`<button class="${chatWith===id?'':'sec'}" data-c="${id}">${esc(names[id]||'Ancien')}</button>`).join('');
+const [{data:pm},{data:hid}]=await Promise.all([sb.from('messages').select('sender_id,recipient_id,created_at').not('recipient_id','is',null),sb.from('hidden_chats').select('other_id,hidden_at')]);
+const last={};(pm||[]).forEach(x=>{const o=x.sender_id===user.id?x.recipient_id:x.sender_id;if(!last[o]||x.created_at>last[o])last[o]=x.created_at});
+const hidAt=Object.fromEntries((hid||[]).map(x=>[x.other_id,x.hidden_at]));
+const others=new Set(Object.keys(last).filter(o=>!hidAt[o]||last[o]>hidAt[o]));if(chatWith)others.add(chatWith);
+$('#chips').innerHTML=`<button class="${chatWith?'sec':''}" data-c="">Salon commun</button>`+[...others].map(id=>`<button class="${chatWith===id?'':'sec'}" data-c="${id}">${esc(names[id]||'Ancien')} <span class="x" data-x="${id}" title="Fermer cette conversation">✕</span></button>`).join('');
 let q=sb.from('messages').select('*').order('created_at',{ascending:false}).limit(200);
 q=chatWith?q.or(`and(sender_id.eq.${user.id},recipient_id.eq.${chatWith}),and(sender_id.eq.${chatWith},recipient_id.eq.${user.id})`):q.is('recipient_id',null);
 const {data,error}=await q;if(error)return msg('#m',error.message,0);
