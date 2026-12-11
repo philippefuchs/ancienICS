@@ -19,7 +19,7 @@ button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
 #chips button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
 #sug button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
 #chips .x{margin-left:8px;opacity:.6;padding:0 4px}#chips .x:hover{opacity:1}
-</style></head><body>
+.bdg{background:#d33;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:2px}</style></head><body>
 <header><div><h1>Anciens de l'ICS Bégué</h1><div style="font-size:12px;opacity:.85">Annuaire créé par les anciens, pour les anciens</div></div><button class="sec" id="out" style="margin:0" hidden>Déconnexion</button></header>
 <main id="app"></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -47,13 +47,30 @@ const {data:ok,error}=await sb.rpc('is_member');if(error)return msg('#m',error.m
 if(!ok)return viewCode();
 const [r,f,a]=await Promise.all([sb.from('alumni').select('*').eq('user_id',user.id).maybeSingle(),sb.from('favorites').select('favorite_id'),sb.rpc('is_admin')]);
 mine=r.data;favs=new Set((f.data||[]).map(x=>x.favorite_id));isAdmin=a.data===true;
-if(!chan)chan=sb.channel('msgs').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>loadChat()).subscribe();
+if(!chan)chan=sb.channel('msgs').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>{loadChat();refreshBadge()}).subscribe();refreshBadge();
 mine?viewDir(false):viewForm(true)}
 
+let unread=0;
+async function refreshBadge(){
+if(!user)return;
+let {data:s}=await sb.from('chat_seen').select('*').eq('user_id',user.id).maybeSingle();
+if(!s){await sb.from('chat_seen').upsert({user_id:user.id});s={salon_seen_at:new Date().toISOString(),private_seen_at:new Date().toISOString()}}
+const [a,b]=await Promise.all([
+sb.from('messages').select('id',{count:'exact',head:true}).is('recipient_id',null).neq('sender_id',user.id).gt('created_at',s.salon_seen_at),
+sb.from('messages').select('id',{count:'exact',head:true}).eq('recipient_id',user.id).gt('created_at',s.private_seen_at)]);
+unread=(a.count||0)+(b.count||0);paintBadge()}
+function paintBadge(){
+const b=document.querySelector('.tabs button[data-t="c"]');
+if(b)b.innerHTML='Chat'+(unread?` <span class="bdg">${unread>99?'99+':unread}</span>`:'');
+document.title=(unread?`(${unread}) `:'')+'Annuaire des anciens – ICS Bégué'}
+async function markSeen(){
+const col=chatWith?'private_seen_at':'salon_seen_at';
+await sb.from('chat_seen').upsert({user_id:user.id,[col]:new Date().toISOString()});
+await refreshBadge()}
 function shell(tab,inner){inChat=tab==='c';$('#out').hidden=false;
 const t=(k,l)=>`<button class="${tab==k?'':'sec'}" data-t="${k}">${l}</button>`;
 app.innerHTML=`<div class="tabs">${t('d','Annuaire')}${t('v','⭐ Favoris')}${t('c','Chat')}${t('f','Ma fiche')}${isAdmin?t('e','📄 Export'):''}</div>`+inner;
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t))}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));paintBadge()}
 function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false),e:()=>viewExport()})[k]()}
 
 const card=x=>{const d=(x.telephone||'').replace(/\D/g,'').replace(/^00/,'');const me=x.user_id===user.id;
@@ -76,16 +93,24 @@ else if(a==='ban'&&confirm('Exclure cette personne ? Elle ne pourra plus revenir
 draw()}
 
 function viewChat(){
-shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div id="sug" style="margin-top:8px"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
+shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div id="sug" style="margin-top:8px"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button class="sec" id="att" title="Joindre un PDF" style="margin:0;flex:0 0 auto">📎 PDF</button><input type="file" id="fl" accept="application/pdf,.pdf" hidden><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
 $('#tx').oninput=()=>{const m=$('#tx').value.match(/@([^@\n]{0,30})$/);if(!m||chatWith){$('#sug').innerHTML='';return}
 const q=m[1].toLowerCase();const l=all.filter(x=>x.user_id!==user.id&&(x.prenom+' '+x.nom).toLowerCase().includes(q)).slice(0,6);
 $('#sug').innerHTML=l.map(x=>`<button class="sec" data-m="${x.user_id}">${esc(x.prenom+' '+x.nom)}</button>`).join('')};
 $('#sug').onclick=e=>{const b=e.target.closest('button[data-m]');if(!b)return;const x=all.find(y=>y.user_id===b.dataset.m);if(!x)return;$('#tx').value=$('#tx').value.replace(/@([^@\n]{0,30})$/,'@'+x.prenom+' '+x.nom+' ');$('#sug').innerHTML='';$('#tx').focus()};
-$('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
+$('#att').onclick=()=>$('#fl').click();$('#fl').onchange=sendPdf;$('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
 $('#chips').onclick=async e=>{const x=e.target.closest('[data-x]');
 if(x){const id=x.dataset.x;const {error}=await sb.from('hidden_chats').upsert({user_id:user.id,other_id:id});if(error)return msg('#m',error.message,0);if(chatWith===id)chatWith=null;return loadChat()}
 const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||null;loadChat()};
-$('#box').onclick=async e=>{const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;await sb.from('messages').delete().eq('id',d.dataset.del);loadChat()};
+$('#box').onclick=async e=>{
+const f=e.target.closest('[data-f]');
+if(f){const w=window.open('','_blank');const {data,error}=await sb.storage.from('chat-files').createSignedUrl(f.dataset.f,120);
+if(error||!data){if(w)w.close();return msg('#m',"Impossible d'ouvrir ce PDF : "+(error?error.message:''),0)}
+if(w)w.location=data.signedUrl;else location.href=data.signedUrl;return}
+const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;
+await sb.from('messages').delete().eq('id',d.dataset.del);
+if(d.dataset.fp&&d.dataset.fp.startsWith(user.id+'/'))await sb.storage.from('chat-files').remove([d.dataset.fp]);
+loadChat()};
 loadChat()}
 
 async function loadChat(){if(!inChat||!$('#box'))return;if(!all.length)await loadAll();
@@ -99,8 +124,20 @@ q=chatWith?q.or(`and(sender_id.eq.${user.id},recipient_id.eq.${chatWith}),and(se
 const {data,error}=await q;if(error)return msg('#m',error.message,0);
 const box=$('#box');if(!box)return;
 box.innerHTML=(data||[]).reverse().map(m=>{const me=m.sender_id===user.id,canDel=me||(isAdmin&&!m.recipient_id);
-return `<div class="ml ${me?'me':''}"><span class="muted">${esc(me?'Moi':names[m.sender_id]||'Ancien')} · ${new Date(m.created_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}${canDel?` <span data-del="${m.id}" style="cursor:pointer">✕</span>`:''}</span><br><div>${esc(m.body)}</div></div>`}).join('')||'<div class="muted">Aucun message pour le moment.</div>';
-box.scrollTop=box.scrollHeight}
+return `<div class="ml ${me?'me':''}"><span class="muted">${esc(me?'Moi':names[m.sender_id]||'Ancien')} · ${new Date(m.created_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}${canDel?` <span data-del="${m.id}" data-fp="${esc(m.file_path||'')}" style="cursor:pointer">✕</span>`:''}</span><br><div>${m.file_path?`<button class="sec" data-f="${esc(m.file_path)}" style="margin:2px 0">📄 ${esc(m.file_name||'document.pdf')}</button>`:esc(m.body)}</div></div>`}).join('')||'<div class="muted">Aucun message pour le moment.</div>';
+box.scrollTop=box.scrollHeight;markSeen()}
+
+async function sendPdf(e){
+const f=e.target.files[0];e.target.value='';if(!f)return;
+if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name))return msg('#m','Seuls les fichiers PDF sont acceptés.',0);
+if(f.size>5*1024*1024)return msg('#m','Ce PDF dépasse 5 Mo. Merci de le compresser avant de le partager.',0);
+msg('#m','Envoi du PDF en cours…',1);
+const path=user.id+'/'+Date.now()+'-'+f.name.replace(/[^\w.-]+/g,'_');
+const up=await sb.storage.from('chat-files').upload(path,f,{contentType:'application/pdf'});
+if(up.error)return msg('#m',"Échec de l'envoi : "+up.error.message,0);
+const {error}=await sb.from('messages').insert({recipient_id:chatWith,body:'📎 '+f.name.slice(0,150),file_path:path,file_name:f.name.slice(0,150)});
+if(error){await sb.storage.from('chat-files').remove([path]);return msg('#m',error.message,0)}
+msg('#m','PDF partagé.',1);loadChat()}
 
 async function send(){const t=$('#tx').value.trim();if(!t)return;
 const {error}=await sb.from('messages').insert({recipient_id:chatWith,body:t});if(error)return msg('#m',error.message,0);$('#tx').value='';loadChat()}
