@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1f3a6e"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>Annuaire des anciens – ICS Bégué</title>
 <style>
 *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f8;color:#1d2433}
@@ -74,18 +74,18 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.
 function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false),e:()=>viewExport()})[k]()}
 
 const card=x=>{const d=(x.telephone||'').replace(/\D/g,'').replace(/^00/,'');const me=x.user_id===user.id;
-return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
+return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${x.ville||x.metier?`<div class="muted">${[x.metier,x.ville].filter(Boolean).map(esc).join(' · ')}</div>`:''}${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
 
 async function toggleFav(id){if(favs.has(id)){await sb.from('favorites').delete().eq('user_id',user.id).eq('favorite_id',id);favs.delete(id)}else{await sb.from('favorites').insert({user_id:user.id,favorite_id:id});favs.add(id)}}
 
 async function viewDir(onlyFav){
-shell(onlyFav?'v':'d',`<div class="card"><div class="row"><div><label>Recherche (nom ou prénom)</label><input type="text" id="q"></div><div><label>Nom de jeune fille</label><input type="text" id="j"></div><div><label>Filtrer par</label><select id="f" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="sortie">Année de sortie</option><option value="entree">Année d'entrée</option><option value="presence">Présent à l'école</option></select></div><div><label>de</label><input type="number" id="a" placeholder="ex. 1970"></div><div><label>à</label><input type="number" id="b" placeholder="ex. 1975"></div></div><div class="row"><div><label>Trier par</label><select id="s" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="nom">Nom</option><option value="nom_jeune_fille">Nom de jeune fille</option><option value="annee_sortie">Année de sortie</option></select></div></div><div class="muted" id="n"></div></div><div id="list"></div>`);
-await loadAll();
-const draw=()=>{const q=$('#q').value.toLowerCase().trim(),j=$('#j').value.toLowerCase().trim(),s=$('#s').value,f=$('#f').value,a=+$('#a').value||0,b=+$('#b').value||9999;
-const l=all.filter(x=>(!onlyFav||favs.has(x.user_id))&&(f==='entree'?x.annee_entree>=a&&x.annee_entree<=b:f==='presence'?x.annee_entree<=b&&x.annee_sortie>=a:x.annee_sortie>=a&&x.annee_sortie<=b)&&(!q||[x.nom,x.prenom,x.nom_jeune_fille].join(' ').toLowerCase().includes(q))&&(!j||(x.nom_jeune_fille||'').toLowerCase().includes(j)));
+shell(onlyFav?'v':'d',`${onlyFav?'':'<div id="ann"></div>'}<div class="card"><div class="row"><div><label>Recherche (nom ou prénom)</label><input type="text" id="q"></div><div><label>Nom de jeune fille</label><input type="text" id="j"></div><div><label>Ville ou métier</label><input type="text" id="v"></div><div><label>Filtrer par</label><select id="f" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="sortie">Année de sortie</option><option value="entree">Année d'entrée</option><option value="presence">Présent à l'école</option></select></div><div><label>de</label><input type="number" id="a" placeholder="ex. 1970"></div><div><label>à</label><input type="number" id="b" placeholder="ex. 1975"></div></div><div class="row"><div><label>Trier par</label><select id="s" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="nom">Nom</option><option value="nom_jeune_fille">Nom de jeune fille</option><option value="annee_sortie">Année de sortie</option></select></div></div><div class="muted" id="n"></div></div><div id="list"></div>`);
+await loadAll();if(!onlyFav)loadAnn();
+const draw=()=>{const q=$('#q').value.toLowerCase().trim(),j=$('#j').value.toLowerCase().trim(),vq=$('#v').value.toLowerCase().trim(),s=$('#s').value,f=$('#f').value,a=+$('#a').value||0,b=+$('#b').value||9999;
+const l=all.filter(x=>(!onlyFav||favs.has(x.user_id))&&(f==='entree'?x.annee_entree>=a&&x.annee_entree<=b:f==='presence'?x.annee_entree<=b&&x.annee_sortie>=a:x.annee_sortie>=a&&x.annee_sortie<=b)&&(!q||[x.nom,x.prenom,x.nom_jeune_fille].join(' ').toLowerCase().includes(q))&&(!j||(x.nom_jeune_fille||'').toLowerCase().includes(j))&&(!vq||[x.ville,x.metier].join(' ').toLowerCase().includes(vq)));
 l.sort((u,v)=>s==='annee_sortie'?u.annee_sortie-v.annee_sortie:s==='nom_jeune_fille'?((u.nom_jeune_fille?0:1)-(v.nom_jeune_fille?0:1))||(u.nom_jeune_fille||'').localeCompare(v.nom_jeune_fille||'','fr'):(u.nom||'').localeCompare(v.nom||'','fr'));
 $('#n').textContent=l.length+(onlyFav?' favori(s)':' ancien(s)');$('#list').innerHTML=l.map(card).join('')};
-['#q','#j','#a','#b'].forEach(s=>$(s).oninput=draw);$('#s').onchange=draw;$('#f').onchange=draw;
+['#q','#j','#v','#a','#b'].forEach(s=>$(s).oninput=draw);$('#s').onchange=draw;$('#f').onchange=draw;
 $('#list').onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=b.dataset.id,a=b.dataset.a;
 if(a==='fav'){await toggleFav(id);draw()}
 else if(a==='msg'){chatWith=id;viewChat()}
@@ -178,12 +178,33 @@ if(!all.length)return msg('#m','Aucun ancien à exporter pour le moment.',0);
 try{const d=new Date();const doc=buildPdf(window.jspdf.jsPDF,all,$('#ph').checked,d);doc.save('annuaire-ics-begue-'+d.toISOString().slice(0,10)+'.pdf');msg('#m','PDF généré : vérifie tes téléchargements.',1)}
 catch(e){msg('#m','Erreur lors de la création du PDF : '+e.message,0)}}}
 
+
+async function loadAnn(edit){
+const el=$('#ann');if(!el)return;
+const [a,c,r]=await Promise.all([sb.from('announcements').select('*').maybeSingle(),sb.rpc('rsvp_count'),sb.from('event_rsvp').select('user_id').eq('user_id',user.id).maybeSingle()]);
+if(!$('#ann'))return;
+const an=a.data,n=c.data||0,going=!!r.data;
+if(edit&&isAdmin){
+el.innerHTML=`<div class="card"><h3 style="margin-top:0">Annonce épinglée</h3><label>Titre</label><input type="text" id="at" maxlength="120" value="${esc(an?.titre)}"><label>Texte</label><textarea id="ax" maxlength="1000" rows="4" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px;box-sizing:border-box">${esc(an?.texte)}</textarea><label class="chk"><input type="checkbox" id="ar" ${an?.rsvp_enabled?'checked':''}> Afficher un bouton de réponse</label><label>Texte du bouton</label><input type="text" id="al" maxlength="60" value="${esc(an?.rsvp_label||"Ça m'intéresse")}"><button id="asv">Enregistrer</button> <button class="sec" id="acx">Annuler</button> ${an?'<button class="del" id="adl">Retirer l\'annonce</button>':''}<div id="am"></div></div>`;
+$('#acx').onclick=()=>loadAnn();
+$('#asv').onclick=async()=>{const titre=$('#at').value.trim();if(!titre)return msg('#am','Le titre est obligatoire.',0);
+const {error}=await sb.from('announcements').upsert({id:1,titre,texte:$('#ax').value.trim()||null,rsvp_enabled:$('#ar').checked,rsvp_label:$('#al').value.trim()||null,updated_at:new Date().toISOString()});
+error?msg('#am',error.message,0):loadAnn()};
+if(an)$('#adl').onclick=async()=>{if(!confirm("Retirer l'annonce ? Les réponses déjà données seront conservées."))return;await sb.from('announcements').delete().eq('id',1);loadAnn()};
+return}
+if(!an){el.innerHTML=isAdmin?'<div class="card"><button class="sec" id="aed">➕ Ajouter une annonce épinglée</button></div>':'';if(isAdmin)$('#aed').onclick=()=>loadAnn(true);return}
+el.innerHTML=`<div class="card" style="border-left:5px solid #1f3a6e"><h3 style="margin:0 0 6px">📌 ${esc(an.titre)}</h3>${an.texte?`<div style="white-space:pre-wrap">${esc(an.texte)}</div>`:''}${an.rsvp_enabled?`<div style="margin-top:10px"><button id="rv" class="${going?'':'sec'}" style="margin:0">${going?'✓ ':''}${esc(an.rsvp_label||"Ça m'intéresse")}</button> <span class="muted">${n} réponse${n>1?'s':''}</span>${isAdmin&&n?' <a href="#" id="rl">voir la liste</a>':''}</div><div id="rlist" class="muted"></div>`:''}${isAdmin?'<div style="margin-top:8px"><a href="#" id="aed">✏️ Modifier l\'annonce</a></div>':''}</div>`;
+if(an.rsvp_enabled)$('#rv').onclick=async()=>{const {error}=going?await sb.from('event_rsvp').delete().eq('user_id',user.id):await sb.from('event_rsvp').insert({user_id:user.id});if(!error)loadAnn()};
+if($('#rl'))$('#rl').onclick=async e=>{e.preventDefault();const {data}=await sb.from('event_rsvp').select('user_id,created_at');$('#rlist').textContent=(data||[]).map(x=>names[x.user_id]||'Ancien').sort((u,v)=>u.localeCompare(v,'fr')).join(', ')};
+if($('#aed'))$('#aed').onclick=e=>{e.preventDefault();loadAnn(true)}}
+
 function viewForm(first){const m=mine||{};
 shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\'annuaire':'Ma fiche'}</h2>
 <div class="row"><div><label>Nom de famille *</label><input type="text" id="nom" value="${esc(m.nom)}"></div><div><label>Prénom *</label><input type="text" id="pre" value="${esc(m.prenom)}"></div></div>
 <label>Nom de jeune fille (si applicable)</label><input type="text" id="njf" value="${esc(m.nom_jeune_fille)}">
 <label>Téléphone WhatsApp (format international, ex. +33 6 12 34 56 78)</label><input type="tel" id="tel" value="${esc(m.telephone)}">
 <div class="row"><div><label>Année d'entrée *</label><input type="number" id="ae" value="${esc(m.annee_entree)}"></div><div><label>Année de sortie *</label><input type="number" id="as" value="${esc(m.annee_sortie)}"></div></div>
+<div class="row"><div><label>Ville (facultatif)</label><input type="text" id="vil" maxlength="80" value="${esc(m.ville)}"></div><div><label>Métier ou secteur (facultatif)</label><input type="text" id="met" maxlength="100" value="${esc(m.metier)}"></div></div>
 <label class="chk"><input type="checkbox" id="vis" ${m.telephone_visible===false?'':'checked'}> Afficher mon numéro aux autres anciens</label>
 <label class="chk"><input type="checkbox" id="ne" ${m.notif_email===false?'':'checked'}> Me prévenir par email quand on m'écrit en privé ou qu'on me mentionne (@) dans le salon</label>
 <label class="chk"><input type="checkbox" id="ok" ${mine?'checked':''}> J'accepte que ces informations soient visibles des anciens inscrits. Mon email sert uniquement à la connexion et reste privé. Je peux modifier ou supprimer ma fiche à tout moment.</label>
@@ -191,7 +212,7 @@ shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\
 <div class="card"><h3 style="margin-top:0">Mot de passe (facultatif)</h3><p class="muted">Pour te connecter sans attendre d'email.</p><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="np" autocomplete="new-password"><button id="sp">Définir le mot de passe</button><div id="m2"></div></div>`);
 $('#sp').onclick=async()=>{const p=$('#np').value;if(p.length<8)return msg('#m2','8 caractères minimum.',0);const {error}=await sb.auth.updateUser({password:p});error?msg('#m2',error.message,0):(msg('#m2','Mot de passe enregistré. Tu peux maintenant te connecter avec.',1),$('#np').value='')};
 $('#sv').onclick=async()=>{const v=id=>$(id).value.trim();
-const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,notif_email:$('#ne').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),updated_at:new Date().toISOString()};
+const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,notif_email:$('#ne').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),ville:v('#vil')||null,metier:v('#met')||null,updated_at:new Date().toISOString()};
 if(!row.nom||!row.prenom||!row.annee_entree||!row.annee_sortie)return msg('#m','Remplis les champs obligatoires (*).',0);
 if(row.annee_sortie<row.annee_entree)return msg('#m',"L'année de sortie doit être après l'année d'entrée.",0);
 if(!$('#ok').checked)return msg('#m','Merci de cocher le consentement.',0);
@@ -199,6 +220,7 @@ const {error}=await sb.from('alumni').upsert(row);if(error)return msg('#m',error
 if(mine)$('#dl').onclick=async()=>{if(!$('#dl').dataset.c){$('#dl').dataset.c=1;$('#dl').textContent='Confirmer la suppression';return}
 const {error}=await sb.from('alumni').delete().eq('user_id',user.id);if(error)return msg('#m',error.message,0);mine=null;viewForm(true)}}
 
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 $('#out').onclick=async()=>{await sb.auth.signOut()};
 sb.auth.onAuthStateChange((ev,s)=>{user=s?.user||null;if(!user){mine=null;chan=null;sb.removeAllChannels();viewLogin()}else if(ev==='SIGNED_IN'||ev==='INITIAL_SESSION')setTimeout(start,0)});
 </script></body></html>
