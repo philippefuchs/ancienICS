@@ -143,7 +143,7 @@ async function send(){const t=$('#tx').value.trim();if(!t)return;
 const {error}=await sb.from('messages').insert({recipient_id:chatWith,body:t});if(error)return msg('#m',error.message,0);$('#tx').value='';loadChat()}
 
 function buildPdf(JsPDF,list,withPhone,d){
-const doc=new JsPDF({unit:'mm',format:'a4'});
+const doc=new JsPDF({unit:'mm',format:'a4',orientation:'landscape'});
 const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),L=14,R=14;
 const cmp=(a,b)=>(a||'').localeCompare(b||'','fr',{sensitivity:'base'});
 const rows=[...list].sort((a,b)=>a.annee_sortie-b.annee_sortie||cmp(a.nom,b.nom)||cmp(a.prenom,b.prenom));
@@ -152,14 +152,14 @@ const date=d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeri
 doc.setFont('helvetica','bold');doc.setFontSize(18);doc.setTextColor(31,58,110);doc.text("Annuaire des anciens de l'ICS Bégué",L,20);
 doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
 doc.text(doc.splitTextToSize(`${rows.length} ancien${rows.length>1?'s':''} inscrit${rows.length>1?'s':''} · édité le ${date} · classés par année de sortie, puis par ordre alphabétique`,W-L-R),L,27);
-const head=[withPhone?['Nom','Prénom','Nom de jeune fille','Entrée','Téléphone']:['Nom','Prénom','Nom de jeune fille','Entrée']];
-const cols=withPhone?{0:{cellWidth:42,fontStyle:'bold'},1:{cellWidth:38},2:{cellWidth:42},3:{cellWidth:16,halign:'center'}}:{0:{cellWidth:50,fontStyle:'bold'},1:{cellWidth:46},3:{cellWidth:20,halign:'center'}};
+const head=[['Nom','Prénom','Jeune fille','Entrée','Ville','Métier / secteur',...(withPhone?['Téléphone']:[])]];
+const cols=withPhone?{0:{cellWidth:40,fontStyle:'bold'},1:{cellWidth:34},2:{cellWidth:36},3:{cellWidth:18,halign:'center'},4:{cellWidth:46},5:{cellWidth:56},6:{cellWidth:36}}:{0:{cellWidth:44,fontStyle:'bold'},1:{cellWidth:38},2:{cellWidth:40},3:{cellWidth:18,halign:'center'},4:{cellWidth:52},5:{cellWidth:72}};
 let y=38;
 for(const [year,g] of groups){
 if(y>H-50){doc.addPage();y=20}
 doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(31,58,110);
 doc.text(`Sortie en ${year}  ·  ${g.length} ancien${g.length>1?'s':''}`,L,y);
-doc.autoTable({startY:y+2,head,body:g.map(x=>[x.nom||'',x.prenom||'',x.nom_jeune_fille||'',x.annee_entree,...(withPhone?[x.telephone||'']:[])]),theme:'striped',styles:{font:'helvetica',fontSize:10,cellPadding:2,textColor:30},headStyles:{fillColor:[31,58,110],textColor:255},alternateRowStyles:{fillColor:[240,243,250]},columnStyles:cols,margin:{left:L,right:R,top:20,bottom:18}});
+doc.autoTable({startY:y+2,head,body:g.map(x=>[x.nom||'',x.prenom||'',x.nom_jeune_fille||'',x.annee_entree,x.ville||'',x.metier||'',...(withPhone?[x.telephone||'']:[])]),theme:'striped',styles:{font:'helvetica',fontSize:9,cellPadding:1.8,textColor:30,overflow:'linebreak'},headStyles:{fillColor:[31,58,110],textColor:255},alternateRowStyles:{fillColor:[240,243,250]},columnStyles:cols,margin:{left:L,right:R,top:20,bottom:18}});
 y=doc.lastAutoTable.finalY+9}
 const n=doc.getNumberOfPages();
 for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);
