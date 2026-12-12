@@ -19,7 +19,7 @@ button.sec{background:#e3e6ee;color:#1d2433}button.del{background:#b3261e}
 #chips button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
 #sug button{margin:0 6px 6px 0;padding:6px 12px;font-size:13px}
 #chips .x{margin-left:8px;opacity:.6;padding:0 4px}#chips .x:hover{opacity:1}
-.bdg{background:#d33;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:2px}</style></head><body>
+.bdg{background:#d33;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:2px}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.gal .it{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px #0002;cursor:pointer}.gal img{width:100%;height:170px;object-fit:cover;display:block;background:#dde}.gal .cap{padding:8px 10px;font-size:13px}.lb{position:fixed;inset:0;background:#000d;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;overflow:auto}.lb img{max-width:100%;max-height:72vh;object-fit:contain;border-radius:6px}.lb .t{color:#fff;text-align:center;margin-top:10px;max-width:560px}.lb a,.lb button{color:#fff}</style></head><body>
 <header><div><h1>Anciens de l'ICS Bégué</h1><div style="font-size:12px;opacity:.85">Annuaire créé par les anciens, pour les anciens</div></div><button class="sec" id="out" style="margin:0" hidden>Déconnexion</button></header>
 <main id="app"></main>
 <footer style="text-align:center;font-size:12px;color:#667;padding:18px 14px 28px">Site bénévole proposé par Philippe Fuchs, président de l'association Meyer Beseter · <a href="https://www.helloasso.com/associations/meyer-beseter/collectes/meyer-beseter" target="_blank" rel="noopener">Découvrir et soutenir l'association</a></footer>
@@ -70,9 +70,9 @@ await sb.from('chat_seen').upsert({user_id:user.id,[col]:new Date().toISOString(
 await refreshBadge()}
 function shell(tab,inner){inChat=tab==='c';$('#out').hidden=false;
 const t=(k,l)=>`<button class="${tab==k?'':'sec'}" data-t="${k}">${l}</button>`;
-app.innerHTML=`<div class="tabs">${t('d','Annuaire')}${t('v','⭐ Favoris')}${t('c','Chat')}${t('a','📢 Annonces')}${t('f','Ma fiche')}${isAdmin?t('e','📄 Export'):''}</div>`+inner;
+app.innerHTML=`<div class="tabs">${t('d','Annuaire')}${t('v','⭐ Favoris')}${t('c','Chat')}${t('a','📢 Annonces')}${t('p','🖼️ Souvenirs')}${t('f','Ma fiche')}${isAdmin?t('e','📄 Export'):''}</div>`+inner;
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));paintBadge()}
-function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false),e:()=>viewExport(),a:()=>viewAds()})[k]()}
+function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false),e:()=>viewExport(),a:()=>viewAds(),p:()=>viewSouv()})[k]()}
 
 const card=x=>{const d=(x.telephone||'').replace(/\D/g,'').replace(/^00/,'');const me=x.user_id===user.id;
 return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${x._km!=null?`<div class="muted">📍 environ ${x._km<1?'moins de 1':Math.round(x._km)} km</div>`:''}${x.ville||x.code_postal||x.metier||x.societe?`<div class="muted">${[x.metier,x.societe,[x.code_postal,x.ville].filter(Boolean).join(' ')].filter(Boolean).map(esc).join(' · ')}</div>`:''}${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
@@ -275,6 +275,21 @@ if(k==='clo'){await sb.from('classifieds').update({closed:true}).eq('id',id);ret
 if(k==='ren'){await sb.from('classifieds').update({closed:false,expires_at:new Date(Date.now()+60*864e5).toISOString()}).eq('id',id);return draw()}
 if(k==='del'&&confirm('Supprimer cette annonce définitivement ?')){await sb.from('classifieds').delete().eq('id',id);draw()}};
 draw()}
+
+
+async function viewSouv(){
+shell('p',`<div class="card"><h2 style="margin-top:0">🖼️ Souvenirs</h2><p class="muted" style="margin:0">Documents d'archives de l'école, réservés aux anciens inscrits. Touche une image pour l'agrandir. Un document ou une photo te gêne ? Écris à l'administrateur, il sera retiré.</p></div><div id="gal" class="gal"><div class="muted">Chargement…</div></div>`);
+const {data,error}=await sb.from('souvenirs').select('*').order('ordre');
+const g=$('#gal');if(!g)return;if(error)return g.innerHTML='<div class="msg err">'+esc(error.message)+'</div>';
+const l=data||[];
+g.innerHTML=l.map(s=>`<div class="it" data-i="${s.id}"><img loading="lazy" src="/souvenirs/${esc(s.vignette)}" alt="${esc(s.titre)}"><div class="cap"><b>${esc(s.titre)}</b>${s.periode?`<div class="muted">${esc(s.periode)}</div>`:''}</div></div>`).join('')||'<div class="card muted">Aucun souvenir pour le moment.</div>';
+g.onclick=e=>{const it=e.target.closest('.it');if(!it)return;const s=l.find(x=>String(x.id)===it.dataset.i);if(!s)return;
+const d=document.createElement('div');d.className='lb';
+d.innerHTML=`<img src="/souvenirs/${esc(s.fichier)}" alt="${esc(s.titre)}"><div class="t"><b>${esc(s.titre)}</b>${s.periode?' · '+esc(s.periode):''}${s.description?`<div style="margin-top:4px;opacity:.9">${esc(s.description)}</div>`:''}<div style="margin-top:10px"><a href="/souvenirs/${esc(s.fichier)}" target="_blank" rel="noopener">Ouvrir en grand</a>${isAdmin?` · <button data-del="${s.id}" style="background:none;border:0;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit">Supprimer</button>`:''} · <button data-x style="background:none;border:0;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit">Fermer</button></div></div>`;
+const close=()=>{d.remove();document.removeEventListener('keydown',k)};const k=ev=>{if(ev.key==='Escape')close()};
+d.onclick=async ev=>{const del=ev.target.closest('[data-del]');if(del){if(!confirm('Retirer ce document de la galerie ?'))return;await sb.from('souvenirs').delete().eq('id',+del.dataset.del);close();return viewSouv()}
+if(ev.target===d||ev.target.closest('[data-x]'))close()};
+document.addEventListener('keydown',k);document.body.appendChild(d)}}
 
 function viewForm(first){const m=mine||{};
 shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\'annuaire':'Ma fiche'}</h2>
