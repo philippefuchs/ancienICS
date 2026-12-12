@@ -74,34 +74,43 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.
 function go(k){if(!mine&&k!=='f')return viewForm(true);({d:()=>viewDir(false),v:()=>viewDir(true),c:()=>{chatWith=null;viewChat()},f:()=>viewForm(false),e:()=>viewExport()})[k]()}
 
 const card=x=>{const d=(x.telephone||'').replace(/\D/g,'').replace(/^00/,'');const me=x.user_id===user.id;
-return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${x._km!=null?`<div class="muted">📍 environ ${x._km<1?'moins de 1':Math.round(x._km)} km</div>`:''}${x.ville||x.metier||x.societe?`<div class="muted">${[x.metier,x.societe,x.ville].filter(Boolean).map(esc).join(' · ')}</div>`:''}${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
+return `<div class="card p"><div><b>${esc(x.prenom)} ${esc(x.nom)}</b>${x.nom_jeune_fille?`<span class="njf">née ${esc(x.nom_jeune_fille)}</span>`:''}<div class="muted">À l'ICS Bégué de ${x.annee_entree} à ${x.annee_sortie}</div>${x._km!=null?`<div class="muted">📍 environ ${x._km<1?'moins de 1':Math.round(x._km)} km</div>`:''}${x.ville||x.code_postal||x.metier||x.societe?`<div class="muted">${[x.metier,x.societe,[x.code_postal,x.ville].filter(Boolean).join(' ')].filter(Boolean).map(esc).join(' · ')}</div>`:''}${d?`<a href="https://wa.me/${d}" target="_blank" rel="noopener">WhatsApp ${esc(x.telephone)}</a>`:'<span class="muted">Numéro non partagé</span>'}</div><div class="acts">${me?'<span class="muted">(toi)</span>':`<button class="sec" data-a="fav" data-id="${x.user_id}">${favs.has(x.user_id)?'⭐ Favori':'☆ Favori'}</button><button class="sec" data-a="msg" data-id="${x.user_id}">Écrire</button>${isAdmin?`<button class="del" data-a="ban" data-id="${x.user_id}">Exclure</button>`:''}`}</div></div>`};
 
 async function toggleFav(id){if(favs.has(id)){await sb.from('favorites').delete().eq('user_id',user.id).eq('favorite_id',id);favs.delete(id)}else{await sb.from('favorites').insert({user_id:user.id,favorite_id:id});favs.add(id)}}
 
 
 const normV=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 let geo=null;const geoFail=new Set();
+const gkey=(v,cp)=>{const a=normV(v),b=normV(cp);return a+(b?'|'+b:'')};
 async function loadGeo(){if(geo)return;const {data}=await sb.from('geo_cache').select('cle,lat,lon,label');geo=Object.fromEntries((data||[]).map(r=>[r.cle,r]))}
-async function geoOf(v){
-const cle=normV(v);if(!cle||geoFail.has(cle))return null;if(geo[cle])return geo[cle];
-const q=String(v).split(/[,\/(]/)[0].replace(/\b\d+\b/g,' ').replace(/\s+/g,' ').trim();if(!q){geoFail.add(cle);return null}
-try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=1&language=fr&format=json');const j=await r.json();const x=j.results&&j.results[0];
+async function geoOf(v,cp){
+const cle=gkey(v,cp);if(!cle||geoFail.has(cle))return null;if(geo[cle])return geo[cle];
+const save=row=>{geo[cle]=row;sb.from('geo_cache').insert(row).then(()=>{});return row};
+try{
+const c=String(cp||'').replace(/\s/g,'');
+if(/^\d{5}$/.test(c)){
+const r=await fetch('https://geo.api.gouv.fr/communes?codePostal='+c+'&fields=nom,centre&format=json');const j=await r.json();
+if(Array.isArray(j)&&j.length){const nv=normV(v);const x=j.find(y=>nv&&(normV(y.nom)===nv||nv.includes(normV(y.nom))||normV(y.nom).includes(nv)))||j[0];
+if(x.centre&&x.centre.coordinates)return save({cle,lat:x.centre.coordinates[1],lon:x.centre.coordinates[0],label:(x.nom+' ('+c+')').slice(0,150)})}}
+const q=String(v||'').split(/[,\/(]/)[0].replace(/\b\d+\b/g,' ').replace(/\s+/g,' ').trim();
+if(!q){geoFail.add(cle);return null}
+const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=1&language=fr&format=json');const j=await r.json();const x=j.results&&j.results[0];
 if(!x){geoFail.add(cle);return null}
-const row={cle,lat:x.latitude,lon:x.longitude,label:[x.name,x.admin1,x.country].filter(Boolean).join(', ').slice(0,150)};
-geo[cle]=row;sb.from('geo_cache').insert(row).then(()=>{});return row}
+return save({cle,lat:x.latitude,lon:x.longitude,label:[x.name,x.admin1,x.country].filter(Boolean).join(', ').slice(0,150)})}
 catch(e){return null}}
 async function ensureGeo(list,onProg){
-const todo=[...new Set(list.map(x=>x.ville).filter(Boolean))].filter(v=>!geo[normV(v)]&&!geoFail.has(normV(v)));
-let done=0;const q=[...todo];
-await Promise.all([0,1,2,3].map(async()=>{while(q.length){const v=q.shift();await geoOf(v);done++;if(onProg)onProg(done,todo.length)}}))}
+const seen=new Map();list.forEach(x=>{if(x.ville||x.code_postal){const k=gkey(x.ville,x.code_postal);if(!geo[k]&&!geoFail.has(k))seen.set(k,x)}});
+const q=[...seen.values()];const total=q.length;let done=0;
+await Promise.all([0,1,2,3].map(async()=>{while(q.length){const x=q.shift();await geoOf(x.ville,x.code_postal);done++;if(onProg)onProg(done,total)}}))}
+const locOf=x=>(x.ville||x.code_postal)?geo[gkey(x.ville,x.code_postal)]:null;
 const km=(a,b)=>{const R=6371,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t;const h=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 async function viewDir(onlyFav){
-shell(onlyFav?'v':'d',`${onlyFav?'':'<div id="ann"></div>'}<div class="card"><div class="row"><div><label>Recherche (nom ou prénom)</label><input type="text" id="q"></div><div><label>Nom de jeune fille</label><input type="text" id="j"></div><div><label>Ville / localisation</label><input type="text" id="v"></div><div><label>Métier ou secteur</label><input type="text" id="mt"></div><div><label>Société</label><input type="text" id="so"></div><div><label>Filtrer par</label><select id="f" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="sortie">Année de sortie</option><option value="entree">Année d'entrée</option><option value="presence">Présent à l'école</option></select></div><div><label>de</label><input type="number" id="a" placeholder="ex. 1970"></div><div><label>à</label><input type="number" id="b" placeholder="ex. 1975"></div></div><div class="row"><div><label>Autour de (ville)</label><input type="text" id="ar" placeholder="ex. Lyon"></div><div><label>Rayon</label><select id="km" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="0">Toutes distances</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="200">200 km</option><option value="500">500 km</option></select></div><div><label>&nbsp;</label><button class="sec" id="gps" style="margin:0;width:100%">📍 Ma position</button></div></div><div class="muted" id="arl"></div><div class="row"><div><label>Trier par</label><select id="s" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="nom">Nom</option><option value="nom_jeune_fille">Nom de jeune fille</option><option value="annee_sortie">Année de sortie</option></select></div></div><div class="muted" id="n"></div></div><div id="list"></div>`);
+shell(onlyFav?'v':'d',`${onlyFav?'':'<div id="ann"></div>'}<div class="card"><div class="row"><div><label>Recherche (nom ou prénom)</label><input type="text" id="q"></div><div><label>Nom de jeune fille</label><input type="text" id="j"></div><div><label>Ville / localisation</label><input type="text" id="v"></div><div><label>Métier ou secteur</label><input type="text" id="mt"></div><div><label>Société</label><input type="text" id="so"></div><div><label>Filtrer par</label><select id="f" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="sortie">Année de sortie</option><option value="entree">Année d'entrée</option><option value="presence">Présent à l'école</option></select></div><div><label>de</label><input type="number" id="a" placeholder="ex. 1970"></div><div><label>à</label><input type="number" id="b" placeholder="ex. 1975"></div></div><div class="row"><div><label>Autour de (ville ou code postal)</label><input type="text" id="ar" placeholder="ex. Lyon ou 69003"></div><div><label>Rayon</label><select id="km" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="0">Toutes distances</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="200">200 km</option><option value="500">500 km</option></select></div><div><label>&nbsp;</label><button class="sec" id="gps" style="margin:0;width:100%">📍 Ma position</button></div></div><div class="muted" id="arl"></div><div class="row"><div><label>Trier par</label><select id="s" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px"><option value="nom">Nom</option><option value="nom_jeune_fille">Nom de jeune fille</option><option value="annee_sortie">Année de sortie</option></select></div></div><div class="muted" id="n"></div></div><div id="list"></div>`);
 await Promise.all([loadAll(),loadGeo()]);if(!onlyFav)loadAnn();
 let center=null;
 const draw=()=>{const q=$('#q').value.toLowerCase().trim(),j=$('#j').value.toLowerCase().trim(),vq=$('#v').value.toLowerCase().trim(),mq=$('#mt').value.toLowerCase().trim(),sq=$('#so').value.toLowerCase().trim(),s=$('#s').value,f=$('#f').value,a=+$('#a').value||0,b=+$('#b').value||9999;
 const l0=all.filter(x=>(!onlyFav||favs.has(x.user_id))&&(f==='entree'?x.annee_entree>=a&&x.annee_entree<=b:f==='presence'?x.annee_entree<=b&&x.annee_sortie>=a:x.annee_sortie>=a&&x.annee_sortie<=b)&&(!q||[x.nom,x.prenom,x.nom_jeune_fille].join(' ').toLowerCase().includes(q))&&(!j||(x.nom_jeune_fille||'').toLowerCase().includes(j))&&(!vq||(x.ville||'').toLowerCase().includes(vq))&&(!mq||(x.metier||'').toLowerCase().includes(mq))&&(!sq||(x.societe||'').toLowerCase().includes(sq)));
-all.forEach(x=>{const g=center&&x.ville?geo[normV(x.ville)]:null;x._km=g?km(center,g):null});
+all.forEach(x=>{const g=center?locOf(x):null;x._km=g?km(center,g):null});
 const l=center?l0.filter(x=>x._km!=null&&x._km<=+$('#km').value):l0;
 l.sort((u,v)=>s==='annee_sortie'?u.annee_sortie-v.annee_sortie:s==='nom_jeune_fille'?((u.nom_jeune_fille?0:1)-(v.nom_jeune_fille?0:1))||(u.nom_jeune_fille||'').localeCompare(v.nom_jeune_fille||'','fr'):(u.nom||'').localeCompare(v.nom||'','fr'));
 if(center)l.sort((u,v)=>u._km-v._km);
@@ -110,12 +119,12 @@ $('#n').textContent=l.length+(onlyFav?' favori(s)':' ancien(s)');$('#list').inne
 const setCenter=async()=>{const v=$('#ar').value.trim(),r=+$('#km').value;
 if(!v||!r){center=null;$('#arl').textContent='';return draw()}
 $('#arl').textContent='Recherche de la ville…';
-const g=await geoOf(v);if(!$('#arl'))return;
-if(!g){center=null;$('#arl').textContent='Ville introuvable. Essaie avec le nom seul (ex. Lyon).';return draw()}
+const g=/^\d{5}$/.test(v.replace(/\s/g,''))?await geoOf('',v):await geoOf(v,'');if(!$('#arl'))return;
+if(!g){center=null;$('#arl').textContent='Introuvable. Essaie avec le nom de la ville seul (ex. Lyon) ou un code postal.';return draw()}
 center=g;$('#arl').textContent='Centre : '+g.label+' · localisation des villes des anciens…';
 await ensureGeo(all,(d,t)=>{if($('#arl'))$('#arl').textContent='Localisation des villes des anciens : '+d+' / '+t});
 if(!$('#arl')||center!==g)return;
-const n=all.filter(x=>x.ville&&!geo[normV(x.ville)]).length;
+const n=all.filter(x=>(x.ville||x.code_postal)&&!locOf(x)).length;
 $('#arl').textContent='Centre : '+g.label+(n?' · '+n+' fiche(s) dont la ville n\'a pas pu être localisée ne sont pas comptées':'');draw()};
 $('#ar').onchange=setCenter;$('#ar').onkeydown=e=>{if(e.key==='Enter')setCenter()};$('#km').onchange=()=>{if(+$('#km').value&&!$('#ar').value.trim()&&!center)$('#arl').textContent='Indique une ville ou utilise « Ma position ».';setCenter()};
 $('#gps').onclick=()=>{if(!navigator.geolocation)return $('#arl').textContent='La localisation n\'est pas disponible sur cet appareil.';
@@ -195,7 +204,7 @@ for(const [year,g] of groups){
 if(y>H-50){doc.addPage();y=20}
 doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(31,58,110);
 doc.text(`Sortie en ${year}  ·  ${g.length} ancien${g.length>1?'s':''}`,L,y);
-doc.autoTable({startY:y+2,head,body:g.map(x=>[x.nom||'',x.prenom||'',x.nom_jeune_fille||'',x.annee_entree,x.ville||'',x.metier||'',x.societe||'',...(withPhone?[x.telephone||'']:[])]),theme:'striped',styles:{font:'helvetica',fontSize:9,cellPadding:1.8,textColor:30,overflow:'linebreak'},headStyles:{fillColor:[31,58,110],textColor:255},alternateRowStyles:{fillColor:[240,243,250]},columnStyles:cols,margin:{left:L,right:R,top:20,bottom:18}});
+doc.autoTable({startY:y+2,head,body:g.map(x=>[x.nom||'',x.prenom||'',x.nom_jeune_fille||'',x.annee_entree,[x.code_postal,x.ville].filter(Boolean).join(' '),x.metier||'',x.societe||'',...(withPhone?[x.telephone||'']:[])]),theme:'striped',styles:{font:'helvetica',fontSize:9,cellPadding:1.8,textColor:30,overflow:'linebreak'},headStyles:{fillColor:[31,58,110],textColor:255},alternateRowStyles:{fillColor:[240,243,250]},columnStyles:cols,margin:{left:L,right:R,top:20,bottom:18}});
 y=doc.lastAutoTable.finalY+9}
 const n=doc.getNumberOfPages();
 for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);
@@ -240,8 +249,9 @@ shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\
 <label>Nom de jeune fille (si applicable)</label><input type="text" id="njf" value="${esc(m.nom_jeune_fille)}">
 <label>Téléphone WhatsApp (format international, ex. +33 6 12 34 56 78)</label><input type="tel" id="tel" value="${esc(m.telephone)}">
 <div class="row"><div><label>Année d'entrée *</label><input type="number" id="ae" value="${esc(m.annee_entree)}"></div><div><label>Année de sortie *</label><input type="number" id="as" value="${esc(m.annee_sortie)}"></div></div>
-<div class="row"><div><label>Ville (facultatif)</label><input type="text" id="vil" maxlength="80" value="${esc(m.ville)}"></div><div><label>Métier ou secteur (facultatif)</label><input type="text" id="met" maxlength="100" value="${esc(m.metier)}"></div><div><label>Société (facultatif)</label><input type="text" id="soc" maxlength="100" value="${esc(m.societe)}"></div></div>
-<p class="muted" style="margin:4px 0 0">Ville, métier et société sont visibles par les autres anciens inscrits.</p>
+<div class="row"><div><label>Code postal (facultatif)</label><input type="text" id="cp" maxlength="10" inputmode="numeric" value="${esc(m.code_postal)}"></div><div><label>Ville (facultatif)</label><input type="text" id="vil" maxlength="80" value="${esc(m.ville)}"></div></div>
+<div class="row"><div><label>Métier ou secteur (facultatif)</label><input type="text" id="met" maxlength="100" value="${esc(m.metier)}"></div><div><label>Société (facultatif)</label><input type="text" id="soc" maxlength="100" value="${esc(m.societe)}"></div></div>
+<p class="muted" style="margin:4px 0 0">Code postal, ville, métier et société sont visibles par les autres anciens inscrits. Le code postal sert à la recherche par distance.</p>
 <label class="chk"><input type="checkbox" id="vis" ${m.telephone_visible===false?'':'checked'}> Afficher mon numéro aux autres anciens</label>
 <label class="chk"><input type="checkbox" id="ne" ${m.notif_email===false?'':'checked'}> Me prévenir par email quand on m'écrit en privé ou qu'on me mentionne (@) dans le salon</label>
 <label class="chk"><input type="checkbox" id="ok" ${mine?'checked':''}> J'accepte que ces informations soient visibles des anciens inscrits. Mon email sert uniquement à la connexion et reste privé. Je peux modifier ou supprimer ma fiche à tout moment.</label>
@@ -249,7 +259,7 @@ shell('f',`<div class="card"><h2>${first?'Complète ta fiche pour accéder à l\
 <div class="card"><h3 style="margin-top:0">Mot de passe (facultatif)</h3><p class="muted">Pour te connecter sans attendre d'email.</p><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="np" autocomplete="new-password"><button id="sp">Définir le mot de passe</button><div id="m2"></div></div>`);
 $('#sp').onclick=async()=>{const p=$('#np').value;if(p.length<8)return msg('#m2','8 caractères minimum.',0);const {error}=await sb.auth.updateUser({password:p});error?msg('#m2',error.message,0):(msg('#m2','Mot de passe enregistré. Tu peux maintenant te connecter avec.',1),$('#np').value='')};
 $('#sv').onclick=async()=>{const v=id=>$(id).value.trim();
-const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,notif_email:$('#ne').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),ville:v('#vil')||null,metier:v('#met')||null,societe:v('#soc')||null,updated_at:new Date().toISOString()};
+const row={user_id:user.id,nom:v('#nom'),prenom:v('#pre'),nom_jeune_fille:v('#njf')||null,telephone:v('#tel')||null,telephone_visible:$('#vis').checked,notif_email:$('#ne').checked,annee_entree:+v('#ae'),annee_sortie:+v('#as'),ville:v('#vil')||null,code_postal:v('#cp')||null,metier:v('#met')||null,societe:v('#soc')||null,updated_at:new Date().toISOString()};
 if(!row.nom||!row.prenom||!row.annee_entree||!row.annee_sortie)return msg('#m','Remplis les champs obligatoires (*).',0);
 if(row.annee_sortie<row.annee_entree)return msg('#m',"L'année de sortie doit être après l'année d'entrée.",0);
 if(!$('#ok').checked)return msg('#m','Merci de cocher le consentement.',0);
