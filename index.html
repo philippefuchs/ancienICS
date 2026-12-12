@@ -40,7 +40,7 @@ $('#lk').onclick=async()=>{const email=$('#em').value.trim();if(!email)return ms
 function viewCode(){$('#out').hidden=false;app.innerHTML=`<div class="card"><h2>Code d'accès</h2><p>Saisis le code commun donné aux anciens de l'ICS Bégué.</p><label>Code</label><input type="text" id="cd" autocomplete="off"><button id="go">Valider</button><div id="m"></div></div>`;
 $('#go').onclick=async()=>{const {data,error}=await sb.rpc('join_with_code',{code:$('#cd').value});if(error)return msg('#m',error.message,0);data?start():msg('#m','Code incorrect.',0)}}
 
-async function loadAll(){const {data}=await sb.from('annuaire').select('*').order('nom');all=data||[];names=Object.fromEntries(all.map(x=>[x.user_id,x.prenom+' '+x.nom]))}
+async function loadAll(){const {data}=await sb.from('annuaire').select('*').order('nom');all=data||[];all.forEach(x=>{const v=(x.ville||'').trim();if(/^\d{5}$/.test(v)&&!x.code_postal){x.code_postal=v;x.ville=null}});names=Object.fromEntries(all.map(x=>[x.user_id,x.prenom+' '+x.nom]))}
 
 async function start(){
 const {data:ok,error}=await sb.rpc('is_member');if(error)return msg('#m',error.message,0);
