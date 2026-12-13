@@ -140,13 +140,14 @@ else if(a==='ban'&&confirm('Exclure cette personne ? Elle ne pourra plus revenir
 draw()}
 
 function viewChat(){
+editing=false;
 shell('c',`<div class="card"><div id="chips"></div><div id="box" class="box"></div><div id="sug" style="margin-top:8px"></div><div class="row" style="flex-wrap:nowrap"><input type="text" id="tx" maxlength="2000" placeholder="Écrire un message…"><button class="sec" id="att" title="Joindre un PDF" style="margin:0;flex:0 0 auto">📎 PDF</button><input type="file" id="fl" accept="application/pdf,.pdf" hidden><button id="snd" style="margin:0;flex:0 0 auto">Envoyer</button></div><div id="m"></div></div>`);
 $('#tx').oninput=()=>{const m=$('#tx').value.match(/@([^@\n]{0,30})$/);if(!m||chatWith){$('#sug').innerHTML='';return}
 const q=m[1].toLowerCase();const l=all.filter(x=>x.user_id!==user.id&&(x.prenom+' '+x.nom).toLowerCase().includes(q)).slice(0,6);
 $('#sug').innerHTML=l.map(x=>`<button class="sec" data-m="${x.user_id}">${esc(x.prenom+' '+x.nom)}</button>`).join('')};
 $('#sug').onclick=e=>{const b=e.target.closest('button[data-m]');if(!b)return;const x=all.find(y=>y.user_id===b.dataset.m);if(!x)return;$('#tx').value=$('#tx').value.replace(/@([^@\n]{0,30})$/,'@'+x.prenom+' '+x.nom+' ');$('#sug').innerHTML='';$('#tx').focus()};
 $('#att').onclick=()=>$('#fl').click();$('#fl').onchange=sendPdf;$('#snd').onclick=send;$('#tx').onkeydown=e=>{if(e.key==='Enter')send()};
-$('#chips').onclick=async e=>{const x=e.target.closest('[data-x]');
+$('#chips').onclick=async e=>{editing=false;const x=e.target.closest('[data-x]');
 if(x){const id=x.dataset.x;const {error}=await sb.from('hidden_chats').upsert({user_id:user.id,other_id:id});if(error)return msg('#m',error.message,0);if(chatWith===id)chatWith=null;return loadChat()}
 const b=e.target.closest('button[data-c]');if(!b)return;chatWith=b.dataset.c||null;loadChat()};
 $('#box').onclick=async e=>{
@@ -154,13 +155,21 @@ const f=e.target.closest('[data-f]');
 if(f){const w=window.open('','_blank');const {data,error}=await sb.storage.from('chat-files').createSignedUrl(f.dataset.f,120);
 if(error||!data){if(w)w.close();return msg('#m',"Impossible d'ouvrir ce PDF : "+(error?error.message:''),0)}
 if(w)w.location=data.signedUrl;else location.href=data.signedUrl;return}
+const ed=e.target.closest('[data-edit]');
+if(ed){const id=ed.dataset.edit,m=msgsById[id],div=$('#box').querySelector('[data-b="'+id+'"]');if(!m||!div)return;editing=true;
+div.innerHTML=`<textarea maxlength="2000" rows="3" style="width:100%;padding:8px;border:1px solid #bbc;border-radius:6px;font-size:16px;box-sizing:border-box">${esc(m.body)}</textarea><div style="margin-top:4px"><button data-sv="${id}" style="margin:0">Enregistrer</button> <button class="sec" data-cx style="margin:0">Annuler</button></div>`;div.querySelector('textarea').focus();return}
+if(e.target.closest('[data-cx]')){editing=false;return loadChat()}
+const sv=e.target.closest('[data-sv]');
+if(sv){const t=sv.closest('[data-b]').querySelector('textarea').value.trim();if(!t)return msg('#m','Le message ne peut pas être vide.',0);
+const {error}=await sb.from('messages').update({body:t}).eq('id',sv.dataset.sv);editing=false;if(error)msg('#m',error.message,0);return loadChat()}
 const d=e.target.closest('[data-del]');if(!d||!confirm('Supprimer ce message ?'))return;
 await sb.from('messages').delete().eq('id',d.dataset.del);
 if(d.dataset.fp&&d.dataset.fp.startsWith(user.id+'/'))await sb.storage.from('chat-files').remove([d.dataset.fp]);
 loadChat()};
 loadChat()}
 
-async function loadChat(){if(!inChat||!$('#box'))return;if(!all.length)await loadAll();
+let editing=false,msgsById={};
+async function loadChat(){if(!inChat||!$('#box')||editing)return;if(!all.length)await loadAll();
 const [{data:pm},{data:hid}]=await Promise.all([sb.from('messages').select('sender_id,recipient_id,created_at').not('recipient_id','is',null),sb.from('hidden_chats').select('other_id,hidden_at')]);
 const last={};(pm||[]).forEach(x=>{const o=x.sender_id===user.id?x.recipient_id:x.sender_id;if(!last[o]||x.created_at>last[o])last[o]=x.created_at});
 const hidAt=Object.fromEntries((hid||[]).map(x=>[x.other_id,x.hidden_at]));
@@ -170,8 +179,9 @@ let q=sb.from('messages').select('*').order('created_at',{ascending:false}).limi
 q=chatWith?q.or(`and(sender_id.eq.${user.id},recipient_id.eq.${chatWith}),and(sender_id.eq.${chatWith},recipient_id.eq.${user.id})`):q.is('recipient_id',null);
 const {data,error}=await q;if(error)return msg('#m',error.message,0);
 const box=$('#box');if(!box)return;
+msgsById=Object.fromEntries((data||[]).map(m=>[m.id,m]));
 box.innerHTML=(data||[]).reverse().map(m=>{const me=m.sender_id===user.id,canDel=me||(isAdmin&&!m.recipient_id);
-return `<div class="ml ${me?'me':''}"><span class="muted">${esc(me?'Moi':names[m.sender_id]||'Ancien')} · ${new Date(m.created_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}${canDel?` <span data-del="${m.id}" data-fp="${esc(m.file_path||'')}" style="cursor:pointer">✕</span>`:''}</span><br><div>${m.file_path?`<button class="sec" data-f="${esc(m.file_path)}" style="margin:2px 0">📄 ${esc(m.file_name||'document.pdf')}</button>`:esc(m.body)}</div></div>`}).join('')||'<div class="muted">Aucun message pour le moment.</div>';
+return `<div class="ml ${me?'me':''}"><span class="muted">${esc(me?'Moi':names[m.sender_id]||'Ancien')} · ${new Date(m.created_at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}${me&&!m.file_path?` <span data-edit="${m.id}" style="cursor:pointer" title="Modifier ce message">✎</span>`:''}${canDel?` <span data-del="${m.id}" data-fp="${esc(m.file_path||'')}" style="cursor:pointer">✕</span>`:''}</span><br><div data-b="${m.id}">${m.file_path?`<button class="sec" data-f="${esc(m.file_path)}" style="margin:2px 0">📄 ${esc(m.file_name||'document.pdf')}</button>`:esc(m.body)+(m.edited_at?' <span class="muted">(modifié)</span>':'')}</div></div>`}).join('')||'<div class="muted">Aucun message pour le moment.</div>';
 box.scrollTop=box.scrollHeight;markSeen()}
 
 async function sendPdf(e){
