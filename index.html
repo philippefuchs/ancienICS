@@ -39,12 +39,17 @@ $('#go').onclick=async()=>{const email=$('#em').value.trim(),password=$('#pw').v
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
 $('#lk').onclick=async()=>{const email=$('#em').value.trim().toLowerCase();if(!email)return msg('#m','Saisis ton email.',0);const bad=badEmail(email);if(bad)return msg('#m',bad,0);const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin}});error?msg('#m',error.message,0):msg('#m','Lien envoyé ! Vérifie ta boîte mail (et les spams).',1)}}
 
-function viewCode(){$('#out').hidden=false;$('#fb').hidden=false;app.innerHTML=`<div class="card"><h2>Code d'accès</h2><p>Saisis le code commun donné aux anciens de l'ICS Bégué (il a été communiqué dans le groupe WhatsApp des anciens). Les majuscules, minuscules et espaces n'ont pas d'importance.</p><p class="muted">Besoin d'aide ? Écris à Philippe Fuchs, administrateur du site : <a href="mailto:philippefuchs@gmail.com">philippefuchs@gmail.com</a></p><label>Code</label><input type="text" id="cd" autocomplete="off"><button id="go">Valider</button><div id="m"></div></div>`;
+let codeTimer=null;
+function stopCodeWatch(){if(codeTimer){clearInterval(codeTimer);codeTimer=null}}
+async function recheckMember(){if(!user)return;const {data}=await sb.rpc('is_member');if(data===true){stopCodeWatch();start()}}
+function viewCode(){stopCodeWatch();codeTimer=setInterval(recheckMember,15000);$('#out').hidden=false;$('#fb').hidden=false;app.innerHTML=`<div class="card"><h2>Code d'accès</h2><p>Saisis le code commun donné aux anciens de l'ICS Bégué (il a été communiqué dans le groupe WhatsApp des anciens). Les majuscules, minuscules et espaces n'ont pas d'importance.</p><p class="muted">Besoin d'aide ? Écris à Philippe Fuchs, administrateur du site : <a href="mailto:philippefuchs@gmail.com">philippefuchs@gmail.com</a></p><label>Code</label><input type="text" id="cd" autocomplete="off"><button id="go">Valider</button><div id="m"></div><div class="muted" style="margin-top:16px">Tu as déjà validé le code ? <a href="#" id="rc">Actualiser</a></div></div>`;
+$('#rc').onclick=async e=>{e.preventDefault();msg('#m','Vérification…',1);await recheckMember();if($('#m'))msg('#m','Pas encore reconnu. Saisis le code ci-dessus, ou écris à philippefuchs@gmail.com.',0)};
 $('#go').onclick=async()=>{const {data,error}=await sb.rpc('join_with_code',{code:$('#cd').value});if(error)return msg('#m',error.message,0);data?start():msg('#m','Code incorrect. Vérifie le code dans le groupe WhatsApp, ou écris à philippefuchs@gmail.com pour obtenir de l\'aide.',0)}}
 
 async function loadAll(){const {data}=await sb.from('annuaire').select('*').order('nom');all=data||[];all.forEach(x=>{const v=(x.ville||'').trim();if(/^\d{5}$/.test(v)&&!x.code_postal){x.code_postal=v;x.ville=null}});names=Object.fromEntries(all.map(x=>[x.user_id,x.prenom+' '+x.nom]))}
 
 async function start(){
+stopCodeWatch();
 const {data:ok,error}=await sb.rpc('is_member');if(error)return msg('#m',error.message,0);
 if(!ok)return viewCode();
 const [r,f,a]=await Promise.all([sb.from('alumni').select('*').eq('user_id',user.id).maybeSingle(),sb.from('favorites').select('favorite_id'),sb.rpc('is_admin')]);
@@ -399,5 +404,6 @@ const {error}=await sb.from('alumni').delete().eq('user_id',user.id);if(error)re
 
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 $('#out').onclick=async()=>{await sb.auth.signOut()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&codeTimer)recheckMember()});
 sb.auth.onAuthStateChange((ev,s)=>{user=s?.user||null;if(!user){mine=null;chan=null;sb.removeAllChannels();viewLogin()}else if(ev==='SIGNED_IN'||ev==='INITIAL_SESSION')setTimeout(start,0)});
 </script></body></html>
