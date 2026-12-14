@@ -234,6 +234,19 @@ if(!window.jspdf||!window.jspdf.jsPDF)return msg('#m',"Le module PDF n'a pas pu 
 if(!all.length)return msg('#m','Aucun ancien à exporter pour le moment.',0);
 try{const d=new Date();const doc=buildPdf(window.jspdf.jsPDF,all,$('#ph').checked,d);doc.save('annuaire-ics-begue-'+d.toISOString().slice(0,10)+'.pdf');msg('#m','PDF généré : vérifie tes téléchargements.',1)}
 catch(e){msg('#m','Erreur lors de la création du PDF : '+e.message,0)}}}
+async function helpStuck(){
+const box=$('#hs');if(!box)return;
+const {data,error}=await sb.functions.invoke('help-stuck',{body:{dry_run:true}});
+if(!$('#hs'))return;
+if(error||!data||data.error){box.innerHTML='<h3 style="margin-top:0">✉️ Aider les inscriptions bloquées</h3><div class="msg err">Impossible de lire la liste : '+esc((data&&data.error)||(error&&error.message)||'erreur')+'</div>';return}
+const n=data.code+data.fiche;
+if(!n){box.innerHTML='<h3 style="margin-top:0">✉️ Aider les inscriptions bloquées</h3><div class="muted">Personne à relancer pour le moment (ou déjà relancé).</div>';return}
+box.innerHTML=`<h3 style="margin-top:0">✉️ Aider les inscriptions bloquées</h3><div><b>${data.code}</b> compte(s) bloqué(s) avant le code d'accès, <b>${data.fiche}</b> avec le code mais sans fiche. Total : <b>${n}</b> email(s).</div><p class="muted">Chaque personne reçoit <b>un seul</b> email (jamais renvoyé) avec les 3 étapes pour terminer, un bouton vers le site et la mention « ignorez ce message si vous n'êtes pas un ancien ». Le code d'accès n'est pas écrit dans l'email : il renvoie au groupe WhatsApp.</p><button id="hsb">Envoyer l'email d'aide à ${n} personne(s)</button><div id="hsm"></div>`;
+$('#hsb').onclick=async()=>{if(!confirm("Envoyer maintenant l'email d'aide à "+n+" personne(s) ? Cette action ne peut pas être annulée."))return;
+$('#hsb').disabled=true;msg('#hsm','Envoi en cours, quelques secondes…',1);
+const r=await sb.functions.invoke('help-stuck',{body:{dry_run:false}});
+const d=r.data;if(r.error||!d||d.error)return msg('#hsm','Échec : '+((d&&d.error)||(r.error&&r.error.message)||'erreur'),0);
+msg('#hsm',d.sent+' email(s) envoyé(s)'+(d.failed?', '+d.failed+' échec(s)':'')+'.',!d.failed);setTimeout(helpStuck,2500)}}
 
 
 async function loadAnn(edit){
@@ -317,7 +330,8 @@ el.innerHTML=`<div class="card"><h2 style="margin-top:0">📊 Statistiques</h2><
 <div class="card"><h3 style="margin-top:0">Fréquentation</h3><div>Connectés dans les dernières 24 h : <b>${s.actifs_24h}</b></div><div>Sur 7 jours : <b>${s.actifs_7j}</b></div><div>Sur 30 jours : <b>${s.actifs_30j}</b></div><h4 style="margin:14px 0 4px">Comptes créés par jour (14 derniers jours)</h4>${(s.par_jour||[]).map(x=>`<div style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="width:44px">${new Date(x.d).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}</span><div style="flex:1;background:#e6e9f2;border-radius:4px;height:8px"><div style="background:#1f3a6e;height:8px;border-radius:4px;width:${Math.round(100*x.n/mx)}%"></div></div><b style="width:28px;text-align:right">${x.n}</b></div>`).join('')}</div>
 <div class="card"><h3 style="margin-top:0">Utilisation des fonctions</h3><div>« Ça m'intéresse » (70 ans) : <b>${s.interesses_70ans}</b></div><div>Favoris : <b>${s.favoris}</b> <span class="muted">(${s.favoris_users} personne(s))</span></div><div>Chat : <b>${s.msgs_salon}</b> message(s) dans le salon, <b>${s.msgs_prives}</b> en privé, <b>${s.auteurs_msgs}</b> auteur(s) différent(s)</div><div>Petites annonces actives : <b>${s.annonces_actives}</b></div></div>
 <div class="card"><h3 style="margin-top:0">Fiches renseignées</h3>${comp('Ville ou code postal',s.loc)}${comp('Métier ou secteur',s.metier)}${comp('Société',s.societe)}${comp('Téléphone visible',s.tel_visible)}</div>
-<div class="card"><h3 style="margin-top:0">💡 Avis reçus ${s.avis_n?`<span class="muted">(${s.avis_n}${s.avis_moy?', note moyenne '+s.avis_moy+' / 5':''})</span>`:''}</h3>${(fb||[]).length?fb.map(f=>`<div style="border-top:1px solid #e3e6ef;padding:8px 0"><div class="muted">${esc(f.auteur)}${f.email?' · '+esc(f.email):''} · ${new Date(f.created_at).toLocaleDateString('fr-FR')}${f.note?' · '+['','😞','😐','🙂','😀','🤩'][f.note]+' '+f.note+'/5':''}</div>${f.message?`<div style="white-space:pre-wrap">${esc(f.message)}</div>`:''}</div>`).join(''):'<div class="muted">Aucun avis pour le moment.</div>'}</div>`}
+<div class="card" id="hs"><h3 style="margin-top:0">✉️ Aider les inscriptions bloquées</h3><div class="muted">Recherche des personnes concernées…</div></div>
+<div class="card"><h3 style="margin-top:0">💡 Avis reçus ${s.avis_n?`<span class="muted">(${s.avis_n}${s.avis_moy?', note moyenne '+s.avis_moy+' / 5':''})</span>`:''}</h3>${(fb||[]).length?fb.map(f=>`<div style="border-top:1px solid #e3e6ef;padding:8px 0"><div class="muted">${esc(f.auteur)}${f.email?' · '+esc(f.email):''} · ${new Date(f.created_at).toLocaleDateString('fr-FR')}${f.note?' · '+['','😞','😐','🙂','😀','🤩'][f.note]+' '+f.note+'/5':''}</div>${f.message?`<div style="white-space:pre-wrap">${esc(f.message)}</div>`:''}</div>`).join(''):'<div class="muted">Aucun avis pour le moment.</div>'}</div>`;helpStuck()}
 
 function openFeedback(){
 if(document.querySelector('.fbm'))return;
