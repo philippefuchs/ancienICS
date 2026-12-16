@@ -262,9 +262,10 @@ msg('#hsm',d.sent+' email(s) envoyé(s)'+(d.failed?', '+d.failed+' échec(s)':''
 
 async function loadAnn(edit){
 const el=$('#ann');if(!el)return;
-const [a,c,r]=await Promise.all([sb.from('announcements').select('*').maybeSingle(),sb.rpc('rsvp_count'),sb.from('event_rsvp').select('user_id').eq('user_id',user.id).maybeSingle()]);
+const [a,c,r,ad]=await Promise.all([sb.from('announcements').select('*').maybeSingle(),sb.rpc('rsvp_count'),sb.from('event_rsvp').select('user_id').eq('user_id',user.id).maybeSingle(),sb.from('classifieds').select('id',{count:'exact',head:true}).eq('closed',false).gt('expires_at',new Date().toISOString())]);
 if(!$('#ann'))return;
-const an=a.data,n=c.data||0,going=!!r.data;
+const an=a.data,n=c.data||0,going=!!r.data,na=ad.count||0;
+const adl=na?`<div style="margin-top:10px;padding:8px 10px;background:#fff6e0;border-radius:8px">📢 <b>${na} annonce${na>1?'s':''} en cours</b> · <a href="#" id="adgo">les voir</a></div>`:'';
 if(edit&&isAdmin){
 el.innerHTML=`<div class="card"><h3 style="margin-top:0">Annonce épinglée</h3><label>Titre</label><input type="text" id="at" maxlength="120" value="${esc(an?.titre)}"><label>Texte</label><textarea id="ax" maxlength="1000" rows="4" style="width:100%;padding:10px;border:1px solid #bbc;border-radius:6px;font-size:16px;box-sizing:border-box">${esc(an?.texte)}</textarea><label class="chk"><input type="checkbox" id="ar" ${an?.rsvp_enabled?'checked':''}> Afficher un bouton de réponse</label><label>Texte du bouton</label><input type="text" id="al" maxlength="60" value="${esc(an?.rsvp_label||"Ça m'intéresse")}"><button id="asv">Enregistrer</button> <button class="sec" id="acx">Annuler</button> ${an?'<button class="del" id="adl">Retirer l\'annonce</button>':''}<div id="am"></div></div>`;
 $('#acx').onclick=()=>loadAnn();
@@ -273,8 +274,9 @@ const {error}=await sb.from('announcements').upsert({id:1,titre,texte:$('#ax').v
 error?msg('#am',error.message,0):loadAnn()};
 if(an)$('#adl').onclick=async()=>{if(!confirm("Retirer l'annonce ? Les réponses déjà données seront conservées."))return;await sb.from('announcements').delete().eq('id',1);loadAnn()};
 return}
-if(!an){el.innerHTML=isAdmin?'<div class="card"><button class="sec" id="aed">➕ Ajouter une annonce épinglée</button></div>':'';if(isAdmin)$('#aed').onclick=()=>loadAnn(true);return}
-el.innerHTML=`<div class="card" style="border-left:5px solid #1f3a6e"><h3 style="margin:0 0 6px">📌 ${esc(an.titre)}</h3>${an.texte?`<div style="white-space:pre-wrap">${esc(an.texte)}</div>`:''}${an.rsvp_enabled?`<div style="margin-top:10px"><button id="rv" class="${going?'':'sec'}" style="margin:0">${going?'✓ ':''}${esc(an.rsvp_label||"Ça m'intéresse")}</button> <span class="muted">${n} réponse${n>1?'s':''}</span>${isAdmin&&n?' <a href="#" id="rl">voir la liste</a>':''}</div><div id="rlist" class="muted"></div>`:''}${isAdmin?'<div style="margin-top:8px"><a href="#" id="aed">✏️ Modifier l\'annonce</a></div>':''}</div>`;
+if(!an){el.innerHTML=(na?`<div class="card">${adl.replace('margin-top:10px;','')}</div>`:'')+(isAdmin?'<div class="card"><button class="sec" id="aed">➕ Ajouter une annonce épinglée</button></div>':'');if(isAdmin)$('#aed').onclick=()=>loadAnn(true);if($('#adgo'))$('#adgo').onclick=e=>{e.preventDefault();go('a')};return}
+el.innerHTML=`<div class="card" style="border-left:5px solid #1f3a6e"><h3 style="margin:0 0 6px">📌 ${esc(an.titre)}</h3>${an.texte?`<div style="white-space:pre-wrap">${esc(an.texte)}</div>`:''}${an.rsvp_enabled?`<div style="margin-top:10px"><button id="rv" class="${going?'':'sec'}" style="margin:0">${going?'✓ ':''}${esc(an.rsvp_label||"Ça m'intéresse")}</button> <span class="muted">${n} réponse${n>1?'s':''}</span>${isAdmin&&n?' <a href="#" id="rl">voir la liste</a>':''}</div><div id="rlist" class="muted"></div>`:''}${adl}${isAdmin?'<div style="margin-top:8px"><a href="#" id="aed">✏️ Modifier l\'annonce</a></div>':''}</div>`;
+if($('#adgo'))$('#adgo').onclick=e=>{e.preventDefault();go('a')};
 if(an.rsvp_enabled)$('#rv').onclick=async()=>{const {error}=going?await sb.from('event_rsvp').delete().eq('user_id',user.id):await sb.from('event_rsvp').insert({user_id:user.id});if(!error)loadAnn()};
 if($('#rl'))$('#rl').onclick=async e=>{e.preventDefault();const box=$('#rlist');if(box.dataset.o){box.innerHTML='';box.dataset.o='';$('#rl').textContent='voir la liste';return}
 const {data}=await sb.from('event_rsvp').select('user_id,created_at');const byId=Object.fromEntries(all.map(x=>[x.user_id,x]));
