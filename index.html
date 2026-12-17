@@ -57,7 +57,9 @@ if(!ok)return viewCode();
 const [r,f,a]=await Promise.all([sb.from('alumni').select('*').eq('user_id',user.id).maybeSingle(),sb.from('favorites').select('favorite_id'),sb.rpc('is_admin')]);
 mine=r.data;favs=new Set((f.data||[]).map(x=>x.favorite_id));isAdmin=a.data===true;
 if(!chan)chan=sb.channel('msgs').on('postgres_changes',{event:'*',schema:'public',table:'messages'},()=>{loadChat();refreshBadge()}).subscribe();refreshBadge();
-mine?viewDir(false):viewForm(true)}
+if(!mine)return viewForm(true);
+let back=null;try{const o=JSON.parse(localStorage.getItem('lt')||'null');if(o&&Date.now()-o.t<30*60*1000&&['v','c','a','w','p','h'].includes(o.k))back=o.k}catch(e){}
+back?go(back):viewDir(false)}
 
 let unread=0;
 async function refreshBadge(){
@@ -76,7 +78,7 @@ async function markSeen(){
 const col=chatWith?'private_seen_at':'salon_seen_at';
 await sb.from('chat_seen').upsert({user_id:user.id,[col]:new Date().toISOString()});
 await refreshBadge()}
-function shell(tab,inner){inChat=tab==='c';$('#out').hidden=false;$('#fb').hidden=false;
+function shell(tab,inner){inChat=tab==='c';try{localStorage.setItem('lt',JSON.stringify({k:tab,t:Date.now()}))}catch(e){}$('#out').hidden=false;$('#fb').hidden=false;
 const t=(k,l)=>`<button class="${tab==k?'':'sec'}" data-t="${k}">${l}</button>`;
 app.innerHTML=`<div class="tabs">${t('d','Annuaire')}${t('v','⭐ Favoris')}${t('c','Chat')}${t('a','📢 Annonces')}${t('w','🔎 Recherchés')}${t('p','🖼️ Souvenirs')}${t('f','Ma fiche')}${t('h','❓ Aide')}${isAdmin?t('e','📄 Export')+t('g','📊 Statistiques'):''}</div>`+inner;
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));paintBadge()}
