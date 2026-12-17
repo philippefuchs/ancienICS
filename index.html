@@ -408,6 +408,9 @@ shell('w',`<div class="card"><h2 style="margin-top:0">🔎 Anciens recherchés</
 <div class="card"><h3 style="margin-top:0">Proposer un nom</h3><div class="row"><div><label>Prénom</label><input type="text" id="wp" maxlength="60" autocomplete="off"></div><div><label>Nom</label><input type="text" id="wn" maxlength="60" autocomplete="off"></div></div><div class="row"><div><label>Année de sortie (environ, facultatif)</label><input id="wa" type="number" inputmode="numeric" min="1950" max="2035"></div><div><label>Lien LinkedIn (facultatif)</label><input type="text" id="wl" maxlength="200" placeholder="https://www.linkedin.com/in/…" autocomplete="off"></div></div><button id="wadd">Proposer ce nom</button><div id="wm"></div></div>
 <div class="card" id="wlist"><div class="muted">Chargement…</div></div>`);
 $('#wi').onclick=()=>openInvite('');
+const WF=['#wp','#wn','#wa','#wl'],wsave=()=>{try{localStorage.setItem('wd',JSON.stringify({t:Date.now(),v:WF.map(i=>$(i).value)}))}catch(e){}};
+try{const o=JSON.parse(localStorage.getItem('wd')||'null');if(o&&Date.now()-o.t<6*3600*1000)WF.forEach((i,n)=>$(i).value=o.v[n]||'')}catch(e){}
+WF.forEach(i=>$(i).addEventListener('input',wsave));
 $('#wadd').onclick=async()=>{const prenom=$('#wp').value.trim(),nom=$('#wn').value.trim(),an=$('#wa').value.trim(),lien=$('#wl').value.trim();
 if(prenom.length<2||nom.length<2)return msg('#wm','Saisis au moins le prénom et le nom.',0);
 if(lien&&!/^https:\/\/\S+$/i.test(lien))return msg('#wm','Le lien doit commencer par https://',0);
@@ -417,7 +420,7 @@ if(!error&&typeof data==='string'&&data.startsWith('proche|')){const who=data.sl
 if(error)return msg('#wm',"Une erreur est survenue. Réessaie dans un instant.",0);
 const M={ok:'Merci ! Le nom a été ajouté.',deja_inscrit:'Cette personne est déjà inscrite dans l\'annuaire : cherche-la dans l\'onglet Annuaire.',deja_propose:'Ce nom a déjà été proposé : touche « Je le connais » dans la liste.',limite:'Tu as déjà proposé 30 noms. Retire-en un avant d\'en ajouter.',lien:'Le lien doit commencer par https://',invalide:'Vérifie les informations saisies (noms de 2 caractères minimum, année entre 1950 et 2035).',refuse:'Action non autorisée.'};
 msg('#wm',M[data]||'Une erreur est survenue.',data==='ok');
-if(data==='ok'){['#wp','#wn','#wa','#wl'].forEach(i=>$(i).value='');loadWanted()}};
+if(data==='ok'){['#wp','#wn','#wa','#wl'].forEach(i=>$(i).value='');try{localStorage.removeItem('wd')}catch(e){}loadWanted()}};
 loadWanted()}
 async function loadWanted(){
 const box=$('#wlist');if(!box)return;
