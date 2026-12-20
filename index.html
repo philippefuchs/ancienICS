@@ -341,6 +341,14 @@ if(ev.target===d||ev.target.closest('[data-x]'))close()};
 document.addEventListener('keydown',k);document.body.appendChild(d)}}
 
 
+async function suiviNew(){
+const box=$('#sv');if(!box)return;
+const [ad,vc,wl]=await Promise.all([sb.from('classifieds').select('id,titre,categorie,created_at,expires_at,closed').order('created_at',{ascending:false}),sb.rpc('classified_view_counts'),sb.rpc('wanted_list')]);
+if(!$('#sv'))return;
+const v={};(vc.data||[]).forEach(x=>v[x.classified_id]=x.nb);const now=Date.now();
+const ads=(ad.data||[]).filter(a=>!a.closed&&new Date(a.expires_at)>now);
+const w=wl.data||[];const kn=w.reduce((t,r)=>t+(r.nb_know||0),0),inv=w.reduce((t,r)=>t+(r.nb_invited||0),0),fd=w.filter(r=>r.nb_found||r.proche).length;
+box.innerHTML=`<h3 style="margin-top:0">📈 Suivi des nouveautés</h3><h4 style="margin:6px 0 4px">Petites annonces : membres ayant ouvert l'onglet Annonces</h4>${ads.length?ads.map(a=>`<div style="padding:5px 0;border-top:1px solid #e3e6ef"><b>${esc(a.titre)}</b><div class="muted">publiée le ${new Date(a.created_at).toLocaleDateString('fr-FR')} · 👁 <b>${v[a.id]??0}</b> membre${(v[a.id]||0)>1?'s':''} (hors auteur) · encore ${Math.max(0,Math.ceil((new Date(a.expires_at)-now)/864e5))} jours</div></div>`).join(''):'<div class="muted">Aucune annonce en cours.</div>'}<div class="muted" style="margin-top:4px">Chaque membre est compté une seule fois par annonce, sans nom. Le comptage a démarré le 21 décembre.</div><h4 style="margin:14px 0 4px">🔎 Anciens recherchés</h4><div><b>${w.length}</b> nom(s) proposé(s) · « Je le connais » : <b>${kn}</b> · « Je l'ai invité » : <b>${inv}</b></div><div class="muted">${fd} proposition(s) signalée(s) comme peut-être déjà inscrite(s).</div>`}
 async function viewStats(){
 if(!isAdmin)return viewDir(false);
 shell('g',`<div id="st"><div class="muted">Chargement…</div></div>`);
@@ -356,8 +364,9 @@ el.innerHTML=`<div class="card"><h2 style="margin-top:0">📊 Statistiques</h2><
 <div class="card"><h3 style="margin-top:0">Fréquentation</h3><div>Connectés dans les dernières 24 h : <b>${s.actifs_24h}</b></div><div>Sur 7 jours : <b>${s.actifs_7j}</b></div><div>Sur 30 jours : <b>${s.actifs_30j}</b></div><h4 style="margin:14px 0 4px">Comptes créés par jour (14 derniers jours)</h4>${(s.par_jour||[]).map(x=>`<div style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="width:44px">${new Date(x.d).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}</span><div style="flex:1;background:#e6e9f2;border-radius:4px;height:8px"><div style="background:#1f3a6e;height:8px;border-radius:4px;width:${Math.round(100*x.n/mx)}%"></div></div><b style="width:28px;text-align:right">${x.n}</b></div>`).join('')}</div>
 <div class="card"><h3 style="margin-top:0">Utilisation des fonctions</h3><div>« Ça m'intéresse » (70 ans) : <b>${s.interesses_70ans}</b></div><div>Favoris : <b>${s.favoris}</b> <span class="muted">(${s.favoris_users} personne(s))</span></div><div>Chat : <b>${s.msgs_salon}</b> message(s) dans le salon, <b>${s.msgs_prives}</b> en privé, <b>${s.auteurs_msgs}</b> auteur(s) différent(s)</div><div>Petites annonces actives : <b>${s.annonces_actives}</b></div></div>
 <div class="card"><h3 style="margin-top:0">Fiches renseignées</h3>${comp('Ville ou code postal',s.loc)}${comp('Métier ou secteur',s.metier)}${comp('Société',s.societe)}${comp('Téléphone visible',s.tel_visible)}</div>
+<div class="card" id="sv"><h3 style="margin-top:0">📈 Suivi des nouveautés</h3><div class="muted">Chargement…</div></div>
 <div class="card" id="hs"><h3 style="margin-top:0">✉️ Aider les inscriptions bloquées</h3><div class="muted">Recherche des personnes concernées…</div></div>
-<div class="card"><h3 style="margin-top:0">💡 Avis reçus ${s.avis_n?`<span class="muted">(${s.avis_n}${s.avis_moy?', note moyenne '+s.avis_moy+' / 5':''})</span>`:''}</h3>${(fb||[]).length?fb.map(f=>`<div style="border-top:1px solid #e3e6ef;padding:8px 0"><div class="muted">${esc(f.auteur)}${f.email?' · '+esc(f.email):''} · ${new Date(f.created_at).toLocaleDateString('fr-FR')}${f.note?' · '+['','😞','😐','🙂','😀','🤩'][f.note]+' '+f.note+'/5':''}</div>${f.message?`<div style="white-space:pre-wrap">${esc(f.message)}</div>`:''}</div>`).join(''):'<div class="muted">Aucun avis pour le moment.</div>'}</div>`;helpStuck()}
+<div class="card"><h3 style="margin-top:0">💡 Avis reçus ${s.avis_n?`<span class="muted">(${s.avis_n}${s.avis_moy?', note moyenne '+s.avis_moy+' / 5':''})</span>`:''}</h3>${(fb||[]).length?fb.map(f=>`<div style="border-top:1px solid #e3e6ef;padding:8px 0"><div class="muted">${esc(f.auteur)}${f.email?' · '+esc(f.email):''} · ${new Date(f.created_at).toLocaleDateString('fr-FR')}${f.note?' · '+['','😞','😐','🙂','😀','🤩'][f.note]+' '+f.note+'/5':''}</div>${f.message?`<div style="white-space:pre-wrap">${esc(f.message)}</div>`:''}</div>`).join(''):'<div class="muted">Aucun avis pour le moment.</div>'}</div>`;helpStuck();suiviNew()}
 
 function openFeedback(){
 if(document.querySelector('.fbm'))return;
